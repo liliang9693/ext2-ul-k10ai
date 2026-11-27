@@ -1,0 +1,26 @@
+{
+	"id": "k10ai",
+	"author": "DFRobot",
+	"mode": "upload",
+	"version": "0.1.7",
+	"name": {
+		"zh-cn": "图像模型推理",
+		"en": "Image Model Inference"
+	},
+	"description": {
+		"zh-cn": "在行空板K10上部署图像分类和目标检测模型",
+		"en": "Deploy image classification and object detection models on the UNIHIKER K10"
+	},
+	"cover": "cover.png",
+	"isDevice": false,
+	"sku": "",
+	"main": "main.js",
+	"libraryConfig": [],
+	"supportDevices": {
+		"dev-DFRobot-unihikerK10": "^0.0.1"
+	},
+	"meta": {
+		"runtimeVersion": "0.0.1"
+	},
+	"compatibilityId": ""
+}

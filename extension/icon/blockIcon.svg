@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+  <!-- K10 AI Detect: camera viewfinder + detection box (white for block icon) -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 13 V8 a2 2 0 0 1 2 -2 h5"/>
+    <path d="M27 6 h5 a2 2 0 0 1 2 2 v5"/>
+    <path d="M34 27 v5 a2 2 0 0 1 -2 2 h-5"/>
+    <path d="M13 34 H8 a2 2 0 0 1 -2 -2 v-5"/>
+    <rect x="13" y="14" width="11" height="9" rx="1.5" stroke-width="2.2"/>
+    <path d="M13 18.5 h-3 M30 18.5 h-3 M18.5 14 v-3 M18.5 27 v-4" stroke-width="1.6" opacity="0.75"/>
+  </g>
+  <circle cx="30" cy="30" r="3.2" fill="#FFFFFF"/>
+</svg>
