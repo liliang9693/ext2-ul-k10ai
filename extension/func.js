@@ -86,35 +86,23 @@ function keepModelAsset(runtime, block) {
     chosen.blockId = block.id;
 }
 
-function modelLine(runtime, block, call) {
-    keepModelAsset(runtime, block);
-    const name = String(selectedModelName(block) || 'none').replace(/[\r\n*]/g, ' ');
-    return `/* [K10AI] model=${name} */\n${call}`;
-}
-
 export default class Func {
     constructor(runtime) {
         this.runtime = runtime;
     }
 
-    // 模型文件由 Mind+ 烧进 model 分区，这里只切换推理模式。
-    detUseModel(generator, block) {
+    initMode(generator, block, parameter) {
         includeModelLibrary(generator);
-        return modelLine(this.runtime, block, 'k10ai_use_detection();');
+        // 模型文件由 Mind+ 在烧录时处理；Arduino 代码只启动选中的模式。
+        keepModelAsset(this.runtime, block);
+        const name = String(selectedModelName(block) || 'none').replace(/[\r\n*]/g, ' ');
+        const call = parameter.MODE.code === 'detection' ? 'k10ai_use_detection();' : 'k10ai_use_classification();';
+        return `/* [K10AI] model=${name} */\n${call}`;
     }
 
-    clsUseModel(generator, block) {
-        includeModelLibrary(generator);
-        return modelLine(this.runtime, block, 'k10ai_use_classification();');
-    }
-
-    detSetThreshold(generator, block, parameter) {
+    setThreshold(generator, block, parameter) {
         includeModelLibrary(generator);
         return `k10ai_set_conf_threshold(${percentThreshold(parameter)});`;
-    }
-
-    clsSetThreshold(generator, block, parameter) {
-        return this.detSetThreshold(generator, block, parameter);
     }
 
     detDetected(generator) {
