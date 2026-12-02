@@ -108,6 +108,9 @@ dist
 # Stores VSCode versions used for testing VSCode extensions
 .vscode-test
 
+# Host tests — keep locally, do not upload with the extension or git push
+/tests/
+
 # yarn v2
 .yarn/cache
 .yarn/unplugged

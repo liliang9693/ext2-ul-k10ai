@@ -71,7 +71,10 @@ module.exports = extensions.map(extensionPath => {
             patterns: [
                 {
                     from: path.join(extensionPath, 'public/'),
-                    to: path.join(buildExtensionPath, "/")
+                    to: path.join(buildExtensionPath, "/"),
+                    globOptions: {
+                        ignore: ['**/tests/**']
+                    }
                 }
             ]
         })

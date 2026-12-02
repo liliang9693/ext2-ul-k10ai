@@ -41,7 +41,7 @@ extern "C" {
 #include "esp_littlefs.h"
 }
 
-using namespace fs; // File/fs::File 简写
+// 打开摄像头时 unihiker_k10 会带入 SDLib::File，不能再用裸 File。
 
 #define LOCAL_TAG "K10AI_MODEL"
 
@@ -232,10 +232,10 @@ bool k10ai_load_default_model()
         }
         // SPIFFS 兜底 (Arduino API)
         Serial.print("[K10AI] spiffs files:");
-        File root = SPIFFS.open("/");
+        fs::File root = SPIFFS.open("/");
         if (root)
         {
-            File f = root.openNextFile();
+            fs::File f = root.openNextFile();
             while (f)
             {
                 Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
@@ -243,7 +243,7 @@ bool k10ai_load_default_model()
             }
         }
         Serial.println();
-        File file = SPIFFS.open("/model.tflite", FILE_READ);
+        fs::File file = SPIFFS.open("/model.tflite", FILE_READ);
         if (!file)
         {
             K10AI_LOGF("open /model.tflite FAILED");
@@ -428,10 +428,10 @@ void k10ai_print_model_info()
     {
         K10AI_LOGF("SPIFFS mounted (fallback)");
         Serial.print("[K10AI] spiffs files:");
-        File root = SPIFFS.open("/");
+        fs::File root = SPIFFS.open("/");
         if (root)
         {
-            File f = root.openNextFile();
+            fs::File f = root.openNextFile();
             while (f)
             {
                 Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
@@ -441,7 +441,7 @@ void k10ai_print_model_info()
         Serial.println();
         if (SPIFFS.exists("/model.tflite"))
         {
-            File mf = SPIFFS.open("/model.tflite", FILE_READ);
+            fs::File mf = SPIFFS.open("/model.tflite", FILE_READ);
             K10AI_LOGF("spiffs /model.tflite size=%u (expect=%u)",
                        (unsigned)mf.size(), (unsigned)MODEL_TFLITE_SIZE);
             mf.close();
