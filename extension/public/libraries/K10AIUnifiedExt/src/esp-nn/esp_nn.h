@@ -21,6 +21,21 @@
 #ifndef CONFIG_NN_OPTIMIZED
 #define CONFIG_NN_OPTIMIZED 1
 #endif
+
+// Profiling builds expose per-op timings in ai_task.cpp. Set to 0 after tuning
+// to remove two esp_timer_get_time() calls from every instrumented operator.
+#ifndef K10AI_PROFILE_ESP_NN_OPS
+#define K10AI_PROFILE_ESP_NN_OPS 1
+#endif
+#if K10AI_PROFILE_ESP_NN_OPS
+#define K10AI_OP_PROFILE_START(name) const long long name = esp_timer_get_time()
+#define K10AI_OP_PROFILE_ADD(total, name) \
+  ((total) += esp_timer_get_time() - (name))
+#else
+#define K10AI_OP_PROFILE_START(name) ((void)0)
+#define K10AI_OP_PROFILE_ADD(total, name) ((void)0)
+#endif
+
 /* Fallback: select the S3 optimized path when no IDF target macro is visible
  * (e.g. assembly/translation units that do not include sdkconfig.h) */
 #if defined(CONFIG_NN_OPTIMIZED) && !defined(ARCH_ESP32_S3) && !defined(ARCH_ESP32)

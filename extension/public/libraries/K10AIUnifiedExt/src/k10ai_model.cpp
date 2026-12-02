@@ -41,7 +41,7 @@ extern "C" {
 #include "esp_littlefs.h"
 }
 
-using namespace fs; // File/fs::File 简写
+// 打开摄像头时 unihiker_k10 会带入 SDLib::File，不能再用裸 File。
 
 #define LOCAL_TAG "K10AI_MODEL"
 
@@ -232,10 +232,10 @@ bool k10ai_load_default_model()
         }
         // SPIFFS 兜底 (Arduino API)
         Serial.print("[K10AI] spiffs files:");
-        File root = SPIFFS.open("/");
+        fs::File root = SPIFFS.open("/");
         if (root)
         {
-            File f = root.openNextFile();
+            fs::File f = root.openNextFile();
             while (f)
             {
                 Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
@@ -243,7 +243,7 @@ bool k10ai_load_default_model()
             }
         }
         Serial.println();
-        File file = SPIFFS.open("/model.tflite", FILE_READ);
+        fs::File file = SPIFFS.open("/model.tflite", FILE_READ);
         if (!file)
         {
             K10AI_LOGF("open /model.tflite FAILED");
@@ -317,8 +317,10 @@ bool k10ai_load_default_model()
     fseek(fp, 0, SEEK_SET);
     K10AI_LOGF("model file '%s' size=%ld, expect=%u, sha32=%08lx",
                fpath, len, (unsigned)MODEL_TFLITE_SIZE, (unsigned long)MODEL_SHA256_32);
-    ESP_LOGI(LOCAL_TAG, "Model size: %ld bytes, free PSRAM: %u",
-             len, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    // 后面的读文件和创建解释器可能要几十秒。先打出这一行，避免串口停在校验信息上看起来像死机。
+    K10AI_LOGF("reading %ld bytes into PSRAM, free=%u",
+               len, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    Serial.flush();
     if (len != (long)(unsigned)MODEL_TFLITE_SIZE)
         K10AI_LOGF("WARN: size mismatch with model_config.h!");
     uint8_t *buf = (uint8_t *)ps_malloc(len);
@@ -336,6 +338,8 @@ bool k10ai_load_default_model()
         free(buf);
         return false;
     }
+    K10AI_LOGF("read %u bytes, creating interpreter", (unsigned)rd);
+    Serial.flush();
     // 成功后缓冲被 aiTaskInit 持有 (推理全程使用), 仅失败时释放
     if (!k10ai_load_model_from(buf, len, &k10ai_model_cfg, nullptr, /*from_mmap=*/false))
     {
@@ -424,10 +428,10 @@ void k10ai_print_model_info()
     {
         K10AI_LOGF("SPIFFS mounted (fallback)");
         Serial.print("[K10AI] spiffs files:");
-        File root = SPIFFS.open("/");
+        fs::File root = SPIFFS.open("/");
         if (root)
         {
-            File f = root.openNextFile();
+            fs::File f = root.openNextFile();
             while (f)
             {
                 Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
@@ -437,7 +441,7 @@ void k10ai_print_model_info()
         Serial.println();
         if (SPIFFS.exists("/model.tflite"))
         {
-            File mf = SPIFFS.open("/model.tflite", FILE_READ);
+            fs::File mf = SPIFFS.open("/model.tflite", FILE_READ);
             K10AI_LOGF("spiffs /model.tflite size=%u (expect=%u)",
                        (unsigned)mf.size(), (unsigned)MODEL_TFLITE_SIZE);
             mf.close();

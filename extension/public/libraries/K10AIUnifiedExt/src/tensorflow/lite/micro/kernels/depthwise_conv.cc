@@ -36,6 +36,7 @@ limitations under the License.
 
 #if ESP_NN
 #include "esp-nn/esp_nn.h"
+#include "esp-nn/esp_nn_sram_filter.h"
 #endif
 
 long long dc_total_time = 0;
@@ -47,6 +48,7 @@ struct NodeData {
   OpDataConv op_data;
 #if ESP_NN
   int buffer_idx;
+  int scratch_bytes;
 #endif
 };
 
@@ -115,6 +117,11 @@ inline void EvalQuantizedPerChannel(TfLiteContext* context, TfLiteNode* node,
     void *scratch_buf = NULL;
     if (data.buffer_idx > -1) {
       scratch_buf = context->GetScratchBuffer(context, data.buffer_idx);
+    }
+    void *internal_scratch =
+        esp_nn_scratch_from_internal(data.scratch_bytes);
+    if (internal_scratch != NULL) {
+      scratch_buf = internal_scratch;
     }
 
     esp_nn_set_depthwise_conv_scratch_buf(scratch_buf);
@@ -258,6 +265,7 @@ TfLiteStatus Prepare(TfLiteContext* context, TfLiteNode* node) {
       filter_height, output_width, output_height, input->type, &data->op_data));
 
 #if ESP_NN
+  data->scratch_bytes = 0;
   if (input->type == kTfLiteInt8) {
     data_dims_t input_dims =  {
                                 .width = input_width, .height = input_height,
@@ -278,6 +286,7 @@ TfLiteStatus Prepare(TfLiteContext* context, TfLiteNode* node) {
 
     int scratch_buf_size = esp_nn_get_depthwise_conv_scratch_size(
         &input_dims, &filter_dims, &output_dims, &conv_params);
+    data->scratch_bytes = scratch_buf_size;
     if (scratch_buf_size > 0) {
       TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
         context, scratch_buf_size, &data->buffer_idx));
@@ -313,7 +322,7 @@ TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
           ? tflite::micro::GetEvalInput(context, node, kDepthwiseConvBiasTensor)
           : nullptr;
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   switch (input->type) {  // Already know in/out types are same.
     case kTfLiteFloat32: {
       tflite::reference_ops::DepthwiseConv(
@@ -408,9 +417,7 @@ TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
                   TfLiteTypeGetName(input->type), input->type);
       return kTfLiteError;
   }
-  long long time_this_instance = esp_timer_get_time() - start_time;
-  dc_total_time += time_this_instance;
-  // printf("time this dc instance: %llu\n", time_this_instance / 1000);
+  K10AI_OP_PROFILE_ADD(dc_total_time, start_time);
 
   return kTfLiteOk;
 }

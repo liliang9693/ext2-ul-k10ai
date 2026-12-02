@@ -18,6 +18,9 @@
 // =====================================================================
 #include <Arduino.h>
 #include <ESP_TF.h> // 触发 Arduino 库发现, 将 ESP_TF 的 src 加入头文件搜索路径 (必须保留)
+// 画布和摄像头队列的类型在 unihiker_k10 里。只在 .cpp 里包含时，
+// 积木工程若没有别的 K10 积木，Arduino 不会把该库加进头文件路径。
+#include <unihiker_k10.h>
 #include "screen_task.h" // ScreenDets: 检测结果快照结构
 
 /// 模型配置契约: 用户库 k10ai_u_model.h 生成同结构常量 k10ai_model_cfg
@@ -50,7 +53,7 @@ struct K10AiModelConfig
 };
 #endif // K10AI_MODEL_CONFIG_DEFINED
 
-/// 初始化: 日志级别 + 帧队列 + 屏幕任务 (显示 AI LOADING); 可重复调用
+/// 初始化: 日志级别 + 帧队列。不打开摄像头、不创建屏幕，这两步由其他积木完成。
 bool k10ai_init();
 
 /// 加载模型 (k10ai_model_cfg, k10ai_u_model.h 提供):
@@ -69,11 +72,32 @@ bool k10ai_load_model_from(const unsigned char *data, unsigned int len,
 /// k10ai_init() 自动调用
 bool k10ai_load_default_model();
 
-/// 打开摄像头 (GC2145 240x240) 并启动采集/推理任务; 未加载模型时自动加载(须已 load_model_from)
+/// 启动取帧和推理。摄像头必须已经由其他积木打开。
 bool k10ai_start();
 
-/// 停止检测: 结束采集/推理任务并释放摄像头; 之后可重新 k10ai_start()
+/// 停止取帧和推理，不关闭摄像头。
 void k10ai_stop();
+
+/// 切换到检测或分类。模型与积木不一致时只警告一次，不启动推理。
+bool k10ai_use_detection();
+bool k10ai_use_classification();
+
+/// 有超过阈值的检测框 / 分类结果时为真。
+bool k10ai_detected();
+bool k10ai_classified();
+
+/// 分类结果个数。和检测一样只保留超过阈值的项，序号从 1 开始。
+int k10ai_get_class_count();
+const char *k10ai_cls_name(int index1);
+float k10ai_cls_conf(int index1);
+
+/// 第 index1 个目标的名称、屏幕像素和 0–100 的置信度。序号无效时名称是空串，数值是 0。
+const char *k10ai_det_name(int index1);
+float k10ai_det_x(int index1);
+float k10ai_det_y(int index1);
+float k10ai_det_w(int index1);
+float k10ai_det_h(int index1);
+float k10ai_det_conf(int index1);
 
 /// 是否正在推理
 bool k10ai_running();

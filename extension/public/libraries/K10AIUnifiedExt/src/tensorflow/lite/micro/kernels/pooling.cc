@@ -166,7 +166,7 @@ TfLiteStatus AverageEval(TfLiteContext* context, TfLiteNode* node) {
   TfLiteEvalTensor* output =
       micro::GetEvalOutput(context, node, kPoolingOutputTensor);
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   // Inputs and outputs share the same type, guaranteed by the converter.
   switch (input->type) {
     case kTfLiteFloat32:
@@ -189,7 +189,7 @@ TfLiteStatus AverageEval(TfLiteContext* context, TfLiteNode* node) {
                          TfLiteTypeGetName(input->type));
       return kTfLiteError;
   }
-  pooling_total_time += esp_timer_get_time() - start_time;
+  K10AI_OP_PROFILE_ADD(pooling_total_time, start_time);
   return kTfLiteOk;
 }
 
@@ -206,7 +206,7 @@ TfLiteStatus MaxEval(TfLiteContext* context, TfLiteNode* node) {
   TfLiteEvalTensor* output =
       micro::GetEvalOutput(context, node, kPoolingOutputTensor);
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   switch (input->type) {
     case kTfLiteFloat32:
       MaxPoolingEvalFloat(context, node, params, data, input, output);
@@ -228,7 +228,7 @@ TfLiteStatus MaxEval(TfLiteContext* context, TfLiteNode* node) {
                          TfLiteTypeGetName(input->type));
       return kTfLiteError;
   }
-  pooling_total_time += esp_timer_get_time() - start_time;
+  K10AI_OP_PROFILE_ADD(pooling_total_time, start_time);
   return kTfLiteOk;
 }
 

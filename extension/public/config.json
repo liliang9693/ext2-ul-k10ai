@@ -2,7 +2,7 @@
 	"id": "k10ai",
 	"author": "DFRobot",
 	"mode": "upload",
-	"version": "0.1.7",
+	"version": "0.1.8",
 	"name": {
 		"zh-cn": "图像模型推理",
 		"en": "Image Model Inference"

@@ -1,181 +1,248 @@
-// capture_task.cpp —— 摄像头采集任务
-// 移植自 multissd_pipeline/arduino_template/capture_task.cpp, 差异:
-//   任务可启停 (原版开机常驻); 启动时才 esp_camera_init, 停止时 esp_camera_deinit
+// 摄像头已经由其他积木通过 K10 SDK 打开。这里只偷看队列里的当前帧并复制像素，
+// 不取出、不归还，显示任务仍按原样消费，避免两个地方同时初始化 GC2145。
 #include "capture_task.h"
-#include "camera_config.h"
 #include "JpegImage.h"
+#include "image_preprocess.h"
+#include "screen_task.h"
+#include "K10AIDetect.h"
 #include "esp_camera.h"
-#include "esp_log.h" // Mind+ 板包的 esp_camera.h 不间接包含 esp_log.h (Arduino IDE 板包会)
-#include <Arduino.h> // delay()
-#define LOCAL_TAG "CAMERA_TASK"
+#include <Arduino.h>
+#include <string.h>
+#include <unihiker_k10.h>
+
+extern QueueHandle_t xQueueCamer;
+extern UNIHIKER_K10 k10;
 
 namespace
 {
   TaskHandle_t s_capTaskHandle = nullptr;
+  TaskHandle_t s_overlayTaskHandle = nullptr;
   volatile bool s_capStop = false;
-}
+  QueueHandle_t s_aiQueue = nullptr;
+  uint8_t *s_frame = nullptr;
+  size_t s_frameCap = 0;
+  volatile bool s_frameBusy = false;
+  bool s_warnedQueue = false;
+  bool s_warnedCanvas = false;
+  uint32_t s_lastPeekLog = 0;
+  uint8_t s_overlayThumb[K10AI_THUMB_BYTES];
+  volatile bool s_hasOverlay = false;
+  K10AICrop s_overlayCrop = {0, 0, 240};
 
-typedef struct
-{
-  QueueHandle_t aiQueue;
-  QueueHandle_t screenQueue;
-} CameraTaskParams_t;
-
-static void setupCamera()
-{
-  ESP_LOGI("CAMERA", "Starting Camera");
-  // 帧缓冲优先放内部 SRAM: DVP DMA 写内部 RAM 不与 AI 推理的 PSRAM 访问争带宽,
-  // 消除推理期间偶发的横向条带错位 (PSRAM 仲裁导致 DMA 丢字节)
-  camera_config_t cfg = esp32cam_ESPCam_config;
-  cfg.fb_location = CAMERA_FB_IN_DRAM;
-  cfg.fb_count = 1; // 240x240x2=115KB, 内部 RAM 单缓冲即可 (消费侧 ~10fps, 不会反压)
-  esp_err_t err = esp_camera_init(&cfg);
-  if (ESP_OK != err)
+  bool sampleLiveThumb(uint8_t *thumb, K10AICrop crop)
   {
-    // 内部 RAM 不足时回退 PSRAM 双缓冲 (老行为)
-    ESP_LOGW("CAMERA", "DRAM fb failed (%s), fallback to PSRAM", esp_err_to_name(err));
-    cfg.fb_location = CAMERA_FB_IN_PSRAM;
-    cfg.fb_count = 2;
-    err = esp_camera_init(&cfg);
-  }
-  if (ESP_OK != err)
-  {
-    ESP_LOGE("CAMERA", "Failed to start camera, error: %s", esp_err_to_name(err));
-    return;
+    camera_fb_t *fb = nullptr;
+    if (xQueueCamer == nullptr)
+      return false;
+    if (xQueuePeek(xQueueCamer, &fb, 0) != pdTRUE || fb == nullptr ||
+        fb->buf == nullptr || fb->width <= 0 || fb->height <= 0)
+      return false;
+    k10aiThumbFromRgb565(fb->buf, fb->width, fb->height, crop, thumb);
+    return true;
   }
 
-  // GC2145 摄像头配置:修正偏色 + 翻转(K10 物理安装方向需要)
-  sensor_t *s = esp_camera_sensor_get();
-  if (s)
+  void captureEraseOverlayIfLiveChanged()
   {
-    ESP_LOGI("CAMERA", "Sensor PID: 0x%04x", s->id.PID);
-    s->set_whitebal(s, 1);       // 自动白平衡
-    s->set_gain_ctrl(s, 1);      // 自动增益
-    s->set_exposure_ctrl(s, 1);  // 自动曝光
-    s->set_vflip(s, 1);          // 垂直翻转(K10 物理安装需要)
-    s->set_hmirror(s, 0);        // 不水平镜像
-    s->set_brightness(s, 0);     // 默认亮度
-    s->set_saturation(s, 0);     // 默认饱和度
+    if (!s_hasOverlay)
+      return;
+    uint8_t live[K10AI_THUMB_BYTES];
+    if (!sampleLiveThumb(live, s_overlayCrop))
+      return;
+    if (!k10aiThumbChanged(s_overlayThumb, live))
+      return;
+    s_hasOverlay = false;
+    Serial.printf("[K10AI] 实时画面已变，擦掉过期框\n");
+    ScreenDets empty;
+    memset(&empty, 0, sizeof(empty));
+    empty.top_cls = -1;
+    k10ai_publish_detections(&empty);
+    screenUpdateDetections(nullptr);
   }
 
-  // 丢弃上电初期帧: 白平衡/自动曝光未收敛前是脏数据 (表现为屏幕一刹那花屏)
-  for (int i = 0; i < 8; i++)
+  void overlayWatchTask(void *)
   {
-    camera_fb_t *fb = esp_camera_fb_get();
-    if (fb)
-      esp_camera_fb_return(fb);
-    delay(30);
-  }
-
-  ESP_LOGI("CAMERA", "Started Camera");
-}
-
-/// @brief 复制一帧 RGB565 到目标队列 (队列满则丢弃, 不阻塞)
-static bool sendRgb565(QueueHandle_t q, camera_fb_t *fb)
-{
-  if (uxQueueSpacesAvailable(q) == 0)
-    return false;
-  JpegImage image;
-  image.data = (uint8_t *)malloc(fb->len);
-  if (!image.data)
-    return false;
-  memcpy(image.data, fb->buf, fb->len);
-  image.length = fb->len;
-  image.format = IMG_RGB565;
-  if (xQueueSend(q, &image, 0) != pdPASS)
-  {
-    free(image.data);
-    return false;
-  }
-  return true;
-}
-
-void cameraTask(void *pvParameters)
-{
-  CameraTaskParams_t *params = (CameraTaskParams_t *)pvParameters;
-  QueueHandle_t aiQueue = params->aiQueue;
-  QueueHandle_t screenQueue = params->screenQueue;
-  free(params);
-  TickType_t lastWake = xTaskGetTickCount();
-
-  while (!s_capStop)
-  {
-    // AI 忙 (队列满) 时仍可为屏幕供帧, 保持预览流畅
-    if (uxQueueSpacesAvailable(aiQueue) > 0 ||
-        uxQueueSpacesAvailable(screenQueue) > 0)
+    while (!s_capStop)
     {
-      camera_fb_t *fb = esp_camera_fb_get();
-      if (!fb)
+      captureEraseOverlayIfLiveChanged();
+      vTaskDelay(pdMS_TO_TICKS(80));
+    }
+    s_overlayTaskHandle = nullptr;
+    vTaskDelete(nullptr);
+  }
+
+  void captureTask(void *)
+  {
+    while (!s_capStop)
+    {
+      // 队列或画布还没建好时不做推理，结果保持为空。每种原因只报一次，恢复后重新允许再报。
+      if (xQueueCamer == nullptr)
       {
-        ESP_LOGE(LOCAL_TAG, "Camera capture failed");
+        if (!s_warnedQueue)
+        {
+          Serial.printf("[K10AI] 摄像头队列还不存在，请先运行打开摄像头的积木\n");
+          s_warnedQueue = true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(200));
         continue;
       }
-      sendRgb565(aiQueue, fb);
-      sendRgb565(screenQueue, fb);
-      esp_camera_fb_return(fb);
+      s_warnedQueue = false;
+
+      if (k10.canvas == nullptr)
+      {
+        if (!s_warnedCanvas)
+        {
+          Serial.printf("[K10AI] 画布还不存在，请先运行打开摄像头的积木\n");
+          s_warnedCanvas = true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(200));
+        continue;
+      }
+      s_warnedCanvas = false;
+
+      camera_fb_t *fb = nullptr;
+      if (xQueuePeek(xQueueCamer, &fb, pdMS_TO_TICKS(200)) != pdTRUE ||
+          fb == nullptr || fb->buf == nullptr || fb->len == 0)
+      {
+        uint32_t now = millis();
+        if (now - s_lastPeekLog > 1000)
+        {
+          Serial.printf("[K10AI] 取帧失败: peek 超时或缓冲为空\n");
+          s_lastPeekLog = now;
+        }
+        continue;
+      }
+
+      int fw = fb->width;
+      int fh = fb->height;
+      if (fw <= 0 || fh <= 0)
+      {
+        Serial.printf("[K10AI] 取帧失败: 帧尺寸 %dx%d\n", fw, fh);
+        vTaskDelay(pdMS_TO_TICKS(200));
+        continue;
+      }
+      size_t n = (size_t)fw * (size_t)fh * 2;
+      if (n == 0 || n > fb->len)
+      {
+        Serial.printf("[K10AI] 取帧失败: 缓冲 %u 字节，帧是 %dx%d\n",
+                      (unsigned)fb->len, fw, fh);
+        vTaskDelay(pdMS_TO_TICKS(200));
+        continue;
+      }
+      if (!s_frame || n > s_frameCap)
+      {
+        Serial.printf("[K10AI] 复制失败: 帧缓冲 %u 字节，帧是 %dx%d\n",
+                      (unsigned)s_frameCap, fw, fh);
+        vTaskDelay(pdMS_TO_TICKS(200));
+        continue;
+      }
+      captureEraseOverlayIfLiveChanged();
+      if (s_frameBusy)
+      {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        continue;
+      }
+      memcpy(s_frame, fb->buf, n);
+      s_frameBusy = true;
+
+      JpegImage image;
+      image.data = s_frame;
+      image.length = n;
+      image.format = IMG_RGB565;
+      image.width = fw;
+      image.height = fh;
+      image.owned = 0;
+      if (xQueueSend(s_aiQueue, &image, 0) != pdTRUE)
+        s_frameBusy = false;
     }
-    else
-    {
-      delay(5);
-    }
-    // 限频 ~10fps: 每帧 2 次 115KB memcpy + 推屏读取都会争抢 PSRAM 带宽,
-    // 而 core 1 的推理对 PSRAM 带宽敏感 (不限频时实测 3218ms -> 4100ms)
-    vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(100));
+    s_capTaskHandle = nullptr;
+    vTaskDelete(nullptr);
   }
-  ESP_LOGI(LOCAL_TAG, "Camera Task exiting");
-  s_capTaskHandle = nullptr;
-  vTaskDelete(nullptr);
 }
 
-/// @brief 启动摄像头任务 (RGB565 直出, 无 JPEG 编码, 无浏览器流)
-bool captureTaskStart(QueueHandle_t aiQueue, QueueHandle_t screenQueue)
+bool captureReserveFrame()
 {
-  if (s_capTaskHandle != nullptr)
+  const size_t n = 320 * 240 * 2;
+  if (s_frame)
     return true;
-  setupCamera();
-  // 摄像头初始化失败时不创建任务 (esp_camera_deinit 保证可重试)
-  sensor_t *s = esp_camera_sensor_get();
-  if (s == nullptr)
+  s_frame = (uint8_t *)ps_malloc(n);
+  if (!s_frame)
   {
-    esp_camera_deinit();
+    Serial.printf("[K10AI] 帧缓冲分配失败 %u 字节\n", (unsigned)n);
     return false;
   }
-  CameraTaskParams_t *params = (CameraTaskParams_t *)malloc(sizeof(CameraTaskParams_t));
-  params->aiQueue = aiQueue;
-  params->screenQueue = screenQueue;
+  s_frameCap = n;
+  Serial.printf("[K10AI] 帧缓冲 %u 字节已预留\n", (unsigned)n);
+  Serial.flush();
+  return true;
+}
+
+void captureFrameDone()
+{
+  s_frameBusy = false;
+}
+
+void captureWatchOverlay(const uint8_t *rgb888, int w, int h, K10AICrop crop)
+{
+  if (!rgb888 || w < 1 || h < 1)
+  {
+    s_hasOverlay = false;
+    return;
+  }
+  k10aiThumbFromRgb888(rgb888, w, h, s_overlayThumb);
+  s_overlayCrop = crop;
+  s_hasOverlay = true;
+}
+
+void captureDropOverlay()
+{
+  s_hasOverlay = false;
+}
+
+bool captureLiveDiffersFrom(const uint8_t *rgb888, int w, int h, K10AICrop crop)
+{
+  if (!rgb888 || w < 1 || h < 1)
+    return false;
+  uint8_t inferred[K10AI_THUMB_BYTES];
+  uint8_t live[K10AI_THUMB_BYTES];
+  k10aiThumbFromRgb888(rgb888, w, h, inferred);
+  if (!sampleLiveThumb(live, crop))
+    return false;
+  return k10aiThumbChanged(inferred, live);
+}
+
+bool captureTaskStart(QueueHandle_t aiQueue)
+{
+  if (s_capTaskHandle)
+    return true;
+  s_aiQueue = aiQueue;
   s_capStop = false;
-  // 必须绑 core 0: 不绑核的任务可能被调度到 core 1, 直接抢占推理 CPU
-  BaseType_t ok = xTaskCreatePinnedToCore(
-      cameraTask,    // Task function
-      "Camera Task", // Name of the task (for debugging purposes)
-      8000,          // Stack size (bytes)
-      params,        // Parameter to pass to the task
-      2,             // 优先级高于屏幕任务, 保证供帧
-      &s_capTaskHandle, // Task handle
-      0              // 与屏幕任务同在 core 0, core 1 留给推理
-  );
+  BaseType_t ok = xTaskCreatePinnedToCore(captureTask, "k10ai_cap", 4096, nullptr, 2,
+                                          &s_capTaskHandle, 0);
   if (ok != pdPASS)
   {
+    Serial.printf("[K10AI] 取帧任务创建失败\n");
     s_capTaskHandle = nullptr;
-    free(params);
-    esp_camera_deinit();
     return false;
+  }
+  // 推理占着 CPU0，目标离开后必须在 CPU1 上对照实时画面擦框。
+  if (!s_overlayTaskHandle)
+  {
+    ok = xTaskCreatePinnedToCore(overlayWatchTask, "k10ai_ovl", 4096, nullptr, 1,
+                                 &s_overlayTaskHandle, 1);
+    if (ok != pdPASS)
+    {
+      Serial.printf("[K10AI] 擦框任务创建失败，过期框要等本轮推理结束\n");
+      s_overlayTaskHandle = nullptr;
+    }
   }
   return true;
 }
 
-/// @brief 停止摄像头任务并释放摄像头
 void captureTaskStop()
 {
-  if (s_capTaskHandle == nullptr)
+  if (!s_capTaskHandle && !s_overlayTaskHandle)
     return;
   s_capStop = true;
-  vTaskDelay(pdMS_TO_TICKS(250)); // 等任务退出 (周期 100ms)
-  if (s_capTaskHandle != nullptr) // 兜底强删
-  {
-    vTaskDelete(s_capTaskHandle);
-    s_capTaskHandle = nullptr;
-  }
-  esp_camera_deinit();
-  ESP_LOGI(LOCAL_TAG, "Camera deinit");
+  for (int i = 0; i < 50 && (s_capTaskHandle || s_overlayTaskHandle); i++)
+    vTaskDelay(pdMS_TO_TICKS(10));
 }

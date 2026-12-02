@@ -30,6 +30,10 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.28.6",
-    "buffer": "^6.0.3"
+    "buffer": "^6.0.3",
+    "build": "^0.1.4"
+  },
+  "allowScripts": {
+    "core-js": false
   }
 }

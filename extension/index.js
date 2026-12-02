@@ -27,7 +27,7 @@ export default class K10AIExtension {
     constructor(runtime, extensionId) {
         this.runtime = runtime;
         this.extensionId = extensionId;
-        this.funcs = new Func();
+        this.funcs = new Func(runtime);
     }
 
     setLocale(locale) {
@@ -52,158 +52,99 @@ export default class K10AIExtension {
             blocks: [
                 {
                     blockType: BlockType.SUBMENU,
-                    id: 'k10aiClassify',
-                    text: formatMessage({ id: 'k10ai.submenu.classify' }),
-                },
-                {
-                    blockType: BlockType.SUBMENU,
                     id: 'k10aiDetect',
                     text: formatMessage({ id: 'k10ai.submenu.detect' }),
                 },
-                // Both submenus keep their original opcodes, even for shared actions.
                 {
-                    opcode: 'clsLoadModel',
+                    opcode: 'detUseModel',
                     blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.loadModel.cls' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: modelFileArguments(),
-                },
-                {
-                    opcode: 'clsInit',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.init' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'clsStart',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.start' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'clsStop',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.stop' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'clsSetThreshold',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.setThreshold' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {
-                        THRESH: { type: ArgumentType.NUMBER, defaultValue: 0.6 },
-                    },
-                },
-                {
-                    opcode: 'clsPrintModelInfo',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.printModelInfo' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                '---',
-                {
-                    opcode: 'clsGetInferMs',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getInferMs' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'getClassIndex',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getClassIndex' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'getClassName',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getClassName' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'getConf',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getConf' }),
-                    submenuId: 'k10aiClassify',
-                    arguments: {},
-                },
-                {
-                    opcode: 'detLoadModel',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.loadModel.det' }),
+                    text: formatMessage({ id: 'k10ai.switch.det' }),
                     submenuId: 'k10aiDetect',
                     arguments: modelFileArguments(),
-                },
-                {
-                    opcode: 'detInit',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.init' }),
-                    submenuId: 'k10aiDetect',
-                    arguments: {},
-                },
-                {
-                    opcode: 'detStart',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.start' }),
-                    submenuId: 'k10aiDetect',
-                    arguments: {},
-                },
-                {
-                    opcode: 'detStop',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.stop' }),
-                    submenuId: 'k10aiDetect',
-                    arguments: {},
                 },
                 {
                     opcode: 'detSetThreshold',
                     blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.setThreshold' }),
+                    text: formatMessage({ id: 'k10ai.threshold.det' }),
                     submenuId: 'k10aiDetect',
                     arguments: {
-                        THRESH: { type: ArgumentType.NUMBER, defaultValue: 0.3 },
+                        THRESH: { type: ArgumentType.NUMBER, defaultValue: 50 },
                     },
                 },
                 {
-                    opcode: 'detPrintModelInfo',
-                    blockType: BlockType.COMMAND,
-                    text: formatMessage({ id: 'k10ai.printModelInfo' }),
-                    submenuId: 'k10aiDetect',
-                    arguments: {},
-                },
-                '---',
-                {
-                    opcode: 'detGetInferMs',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getInferMs' }),
+                    opcode: 'detDetected',
+                    blockType: BlockType.BOOLEAN,
+                    text: formatMessage({ id: 'k10ai.detected' }),
                     submenuId: 'k10aiDetect',
                     arguments: {},
                 },
                 {
                     opcode: 'getDetectCount',
                     blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getDetectCount' }),
+                    text: formatMessage({ id: 'k10ai.count.det' }),
                     submenuId: 'k10aiDetect',
                     arguments: {},
                 },
                 {
                     opcode: 'getDetectField',
                     blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.getDetectField' }),
+                    text: formatMessage({ id: 'k10ai.field.det' }),
                     submenuId: 'k10aiDetect',
                     arguments: {
                         INDEX: { type: ArgumentType.NUMBER, defaultValue: 1 },
                         FIELD: {
                             type: ArgumentType.STRING,
                             menu: 'detectFieldMenu',
-                            defaultValue: 'conf',
+                            defaultValue: 'name',
+                        },
+                    },
+                },
+                {
+                    blockType: BlockType.SUBMENU,
+                    id: 'k10aiClassify',
+                    text: formatMessage({ id: 'k10ai.submenu.classify' }),
+                },
+                {
+                    opcode: 'clsUseModel',
+                    blockType: BlockType.COMMAND,
+                    text: formatMessage({ id: 'k10ai.switch.cls' }),
+                    submenuId: 'k10aiClassify',
+                    arguments: modelFileArguments(),
+                },
+                {
+                    opcode: 'clsSetThreshold',
+                    blockType: BlockType.COMMAND,
+                    text: formatMessage({ id: 'k10ai.threshold.cls' }),
+                    submenuId: 'k10aiClassify',
+                    arguments: {
+                        THRESH: { type: ArgumentType.NUMBER, defaultValue: 50 },
+                    },
+                },
+                {
+                    opcode: 'clsClassified',
+                    blockType: BlockType.BOOLEAN,
+                    text: formatMessage({ id: 'k10ai.classified' }),
+                    submenuId: 'k10aiClassify',
+                    arguments: {},
+                },
+                {
+                    opcode: 'getClassCount',
+                    blockType: BlockType.REPORTER,
+                    text: formatMessage({ id: 'k10ai.count.cls' }),
+                    submenuId: 'k10aiClassify',
+                    arguments: {},
+                },
+                {
+                    opcode: 'getClassField',
+                    blockType: BlockType.REPORTER,
+                    text: formatMessage({ id: 'k10ai.field.cls' }),
+                    submenuId: 'k10aiClassify',
+                    arguments: {
+                        INDEX: { type: ArgumentType.NUMBER, defaultValue: 1 },
+                        FIELD: {
+                            type: ArgumentType.STRING,
+                            menu: 'classFieldMenu',
+                            defaultValue: 'name',
                         },
                     },
                 },
@@ -212,12 +153,19 @@ export default class K10AIExtension {
                 detectFieldMenu: {
                     acceptReporters: false,
                     items: [
-                        { text: formatMessage({ id: 'k10ai.menu.field.x1' }), value: 'x1' },
-                        { text: formatMessage({ id: 'k10ai.menu.field.y1' }), value: 'y1' },
-                        { text: formatMessage({ id: 'k10ai.menu.field.w' }), value: 'w' },
-                        { text: formatMessage({ id: 'k10ai.menu.field.h' }), value: 'h' },
-                        { text: formatMessage({ id: 'k10ai.menu.field.conf' }), value: 'conf' },
-                        { text: formatMessage({ id: 'k10ai.menu.field.id' }), value: 'id' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.name' }), value: 'name' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.x' }), value: 'x' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.y' }), value: 'y' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.w' }), value: 'w' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.h' }), value: 'h' },
+                        { text: formatMessage({ id: 'k10ai.menu.det.conf' }), value: 'conf' },
+                    ],
+                },
+                classFieldMenu: {
+                    acceptReporters: false,
+                    items: [
+                        { text: formatMessage({ id: 'k10ai.menu.cls.name' }), value: 'name' },
+                        { text: formatMessage({ id: 'k10ai.menu.cls.conf' }), value: 'conf' },
                     ],
                 },
             },
