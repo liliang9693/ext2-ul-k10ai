@@ -108,7 +108,7 @@ TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
   const auto& data =
       *(static_cast<const OpDataFullyConnected*>(node->user_data));
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   // Checks in Prepare ensure input, output and filter types are all the same.
   switch (input->type) {
     case kTfLiteFloat32: {
@@ -187,7 +187,7 @@ TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
       return kTfLiteError;
     }
   }
-  fc_total_time += esp_timer_get_time() - start_time;
+  K10AI_OP_PROFILE_ADD(fc_total_time, start_time);
   return kTfLiteOk;
 }
 

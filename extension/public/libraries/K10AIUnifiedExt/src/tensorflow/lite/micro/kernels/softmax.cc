@@ -113,7 +113,7 @@ static TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
   TFLITE_DCHECK(node->user_data != nullptr);
   NodeData data = *static_cast<NodeData*>(node->user_data);
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   switch (input->type) {
     case kTfLiteFloat32: {
       tflite::reference_ops::Softmax(
@@ -133,7 +133,7 @@ static TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
                          TfLiteTypeGetName(input->type), input->type);
       return kTfLiteError;
   }
-  softmax_total_time += esp_timer_get_time() - start_time;
+  K10AI_OP_PROFILE_ADD(softmax_total_time, start_time);
   return kTfLiteOk;
 }
 

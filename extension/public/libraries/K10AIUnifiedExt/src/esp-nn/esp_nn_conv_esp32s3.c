@@ -47,9 +47,12 @@
  */
 
 #include <stdio.h>
+#include <stdint.h>
+#include <string.h>
 #include "esp_nn_defs.h"
 
 #include "common_functions.h"
+#include "esp_nn_sram_filter.h"
 
 static int16_t *scratch_buffer = NULL;
 
@@ -220,6 +223,10 @@ void esp_nn_conv_s8_esp32s3(const data_dims_t *input_dims,
             input_aligned = filter_aligned + filter_data_size;
             scratch_buf = input_aligned +  input_ht * input_wd * new_channels;
         }
+        {
+            int filt_bytes = (channels % 8 == 0) ? filter_size : new_channels * out_channels;
+            filter_aligned = (int8_t *) esp_nn_filter_from_internal(filter_aligned, filt_bytes);
+        }
         esp_nn_conv_s8_mult8_1x1_esp32s3(
             input_aligned, input_wd, input_ht, new_channels, input_offset,
             filter_aligned, bias, out_data, out_wd, out_ht, out_channels, out_offset,
@@ -260,6 +267,8 @@ void esp_nn_conv_s8_esp32s3(const data_dims_t *input_dims,
             new_input_ht = input_ht + 2 * pad_ht;
             scratch_data += new_input_wd * new_input_ht * channels;
         }
+        filter_data_aligned = (int8_t *) esp_nn_filter_from_internal(
+            filter_data_aligned, filter_row_size * filter_ht * out_channels);
         esp_nn_conv_s8_filter_aligned_input_padded_esp32s3(
             input_padded, new_input_wd, new_input_ht, channels, input_offset,
             stride_wd, stride_ht, filter_data_aligned, filter_wd, filter_ht,

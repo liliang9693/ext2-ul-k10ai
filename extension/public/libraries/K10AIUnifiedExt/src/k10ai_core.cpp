@@ -13,8 +13,7 @@
 
 namespace
 {
-  QueueHandle_t s_aiQueue = nullptr;     // 摄像头 -> AI (RGB565 240x240)
-  QueueHandle_t s_screenQueue = nullptr; // 摄像头 -> 屏幕
+  QueueHandle_t s_aiQueue = nullptr;     // 摄像头复制帧 -> AI
   bool s_inited = false;                 // k10ai_init 完成
   bool s_modelLoaded = false;            // 解释器就绪
   bool s_running = false;                // 推理任务运行中
@@ -53,25 +52,24 @@ bool k10ai_init()
 {
   if (s_inited)
     return true;
-  Serial.begin(115200);
+  // 不调用 Serial.begin。主程序已经按自己的波特率打开串口，这里再改成 115200 会让监视器看不到日志。
   configureLogs();
   memset(&s_snapshot, 0, sizeof(s_snapshot));
   s_snapshotValid = false;
 
   s_aiQueue = xQueueCreate(2, sizeof(JpegImage));
-  s_screenQueue = xQueueCreate(1, sizeof(JpegImage));
 
-  // 屏幕先点亮 (ILI9341), 显示 AI LOADING
-  startScreenTask(s_screenQueue);
-
+  // 摄像头和画布由其他积木创建。这里再点亮一块 TFT 会和 SDK 的画面抢屏。
+  // 帧缓冲必须先于模型 arena 申请，否则 5MB 推理内存会把 PSRAM 切碎。
+  captureReserveFrame();
   s_inited = true;
   // 外部模型版: 模型运行时从 flash 加载 (mmap "model" 分区 / SPIFFS), init 时自动装配
   if (!s_modelLoaded)
   {
     if (k10ai_load_default_model())
-      ESP_LOGI(LOCAL_TAG, "init done (flash 模型已装配)");
+      Serial.printf("[K10AI] 模型装配成功 name=%s\n", s_cfg && s_cfg->name ? s_cfg->name : "?");
     else
-      ESP_LOGE(LOCAL_TAG, "init done (flash 模型装配失败)");
+      Serial.printf("[K10AI] 模型装配失败\n");
   }
   return true;
 }
@@ -126,14 +124,18 @@ bool k10ai_start()
     return false;
   }
   if (!aiTaskStart(s_aiQueue))
+  {
+    Serial.printf("[K10AI] 推理任务启动失败\n");
     return false;
-  if (!captureTaskStart(s_aiQueue, s_screenQueue))
+  }
+  if (!captureTaskStart(s_aiQueue))
   {
     aiTaskStop();
+    Serial.printf("[K10AI] 推理任务启动失败\n");
     return false;
   }
   s_running = true;
-  ESP_LOGI(LOCAL_TAG, "detection started");
+  Serial.printf("[K10AI] 推理任务启动\n");
   return true;
 }
 
@@ -141,11 +143,58 @@ void k10ai_stop()
 {
   if (!s_running)
     return;
-  captureTaskStop(); // 先停采集再停推理
+  captureTaskStop();
   aiTaskStop();
   s_running = false;
-  ESP_LOGI(LOCAL_TAG, "detection stopped");
+  portENTER_CRITICAL(&s_snapMux);
+  memset(&s_snapshot, 0, sizeof(s_snapshot));
+  s_snapshot.top_cls = -1;
+  s_snapshotValid = false;
+  portEXIT_CRITICAL(&s_snapMux);
+  Serial.printf("[K10AI] 推理任务停止\n");
 }
+
+namespace
+{
+  bool s_modeWarned = false;
+
+  bool useMode(bool wantDet)
+  {
+    const char *modeName = wantDet ? "detection" : "classification";
+    Serial.printf("[K10AI] 开始切换 mode=%s\n", modeName);
+    if (!k10ai_init())
+      return false;
+    if (!s_modelLoaded)
+    {
+      Serial.printf("[K10AI] 模型加载失败 name=%s mode=%s\n",
+                    s_cfg && s_cfg->name ? s_cfg->name : "?", modeName);
+      return false;
+    }
+    // 一个分区只有一个模型。anchors>0 才是检测，和积木不一致就不要拿错的输出去画框。
+    if (k10ai_is_detection() != wantDet)
+    {
+      if (!s_modeWarned)
+      {
+        Serial.printf("[K10AI] 模式不一致: 积木=%s 模型=%s name=%s\n", modeName,
+                      k10ai_is_detection() ? "detection" : "classification",
+                      s_cfg->name ? s_cfg->name : "?");
+        s_modeWarned = true;
+      }
+      if (s_running)
+        k10ai_stop();
+      return false;
+    }
+    s_modeWarned = false;
+    if (s_running)
+      k10ai_stop();
+    Serial.printf("[K10AI] 模型加载成功 name=%s mode=%s\n",
+                  s_cfg->name ? s_cfg->name : "?", modeName);
+    return k10ai_start();
+  }
+}
+
+bool k10ai_use_detection() { return useMode(true); }
+bool k10ai_use_classification() { return useMode(false); }
 
 bool k10ai_running()
 {
@@ -177,7 +226,7 @@ void k10ai_set_conf_threshold(float threshold)
   if (threshold > 0.99f)
     threshold = 0.99f;
   aiTaskSetConfThreshold(threshold);
-  ESP_LOGI(LOCAL_TAG, "conf threshold = %.2f", threshold);
+  Serial.printf("[K10AI] 置信度阈值 %.0f%%\n", threshold * 100.0f);
 }
 
 int k10ai_get_count()
@@ -230,6 +279,39 @@ float k10ai_get_y1(int index1) { return snapField(index1, 1); }
 float k10ai_get_w(int index1) { return snapField(index1, 2); }
 float k10ai_get_h(int index1) { return snapField(index1, 3); }
 float k10ai_get_conf(int index1) { return snapField(index1, 4); }
+
+static const char *snapName(int index1)
+{
+  int id = -1;
+  portENTER_CRITICAL(&s_snapMux);
+  if (snapshotHasDetection(index1))
+    id = s_snapshot.cls[index1 - 1];
+  portEXIT_CRITICAL(&s_snapMux);
+  if (id < 0)
+    return "";
+  return k10ai_get_label(id);
+}
+
+float k10ai_det_x(int index1) { return k10ai_get_x1(index1); }
+float k10ai_det_y(int index1) { return k10ai_get_y1(index1); }
+float k10ai_det_w(int index1) { return k10ai_get_w(index1); }
+float k10ai_det_h(int index1) { return k10ai_get_h(index1); }
+float k10ai_det_conf(int index1) { return k10ai_get_conf(index1) * 100.0f; }
+const char *k10ai_det_name(int index1) { return snapName(index1); }
+
+int k10ai_get_class_count() { return k10ai_get_count(); }
+const char *k10ai_cls_name(int index1) { return snapName(index1); }
+float k10ai_cls_conf(int index1) { return k10ai_get_conf(index1) * 100.0f; }
+
+bool k10ai_detected()
+{
+  return k10ai_is_detection() && k10ai_get_count() > 0;
+}
+
+bool k10ai_classified()
+{
+  return s_cfg && !k10ai_is_detection() && k10ai_get_count() > 0;
+}
 
 int k10ai_get_detect_class_id(int index1)
 {

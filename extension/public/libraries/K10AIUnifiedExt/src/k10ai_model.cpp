@@ -317,8 +317,10 @@ bool k10ai_load_default_model()
     fseek(fp, 0, SEEK_SET);
     K10AI_LOGF("model file '%s' size=%ld, expect=%u, sha32=%08lx",
                fpath, len, (unsigned)MODEL_TFLITE_SIZE, (unsigned long)MODEL_SHA256_32);
-    ESP_LOGI(LOCAL_TAG, "Model size: %ld bytes, free PSRAM: %u",
-             len, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    // 后面的读文件和创建解释器可能要几十秒。先打出这一行，避免串口停在校验信息上看起来像死机。
+    K10AI_LOGF("reading %ld bytes into PSRAM, free=%u",
+               len, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    Serial.flush();
     if (len != (long)(unsigned)MODEL_TFLITE_SIZE)
         K10AI_LOGF("WARN: size mismatch with model_config.h!");
     uint8_t *buf = (uint8_t *)ps_malloc(len);
@@ -336,6 +338,8 @@ bool k10ai_load_default_model()
         free(buf);
         return false;
     }
+    K10AI_LOGF("read %u bytes, creating interpreter", (unsigned)rd);
+    Serial.flush();
     // 成功后缓冲被 aiTaskInit 持有 (推理全程使用), 仅失败时释放
     if (!k10ai_load_model_from(buf, len, &k10ai_model_cfg, nullptr, /*from_mmap=*/false))
     {

@@ -100,7 +100,7 @@ TfLiteStatus MulEval(TfLiteContext* context, TfLiteNode* node) {
   TfLiteEvalTensor* output =
       tflite::micro::GetEvalOutput(context, node, kMulOutputTensor);
 
-  long long start_time = esp_timer_get_time();
+  K10AI_OP_PROFILE_START(start_time);
   switch (input1->type) {
     case kTfLiteInt8:
 #if ESP_NN
@@ -121,7 +121,7 @@ TfLiteStatus MulEval(TfLiteContext* context, TfLiteNode* node) {
                   TfLiteTypeGetName(input1->type), input1->type);
       return kTfLiteError;
   }
-  mul_total_time += esp_timer_get_time() - start_time;
+  K10AI_OP_PROFILE_ADD(mul_total_time, start_time);
   return kTfLiteOk;
 }
 
