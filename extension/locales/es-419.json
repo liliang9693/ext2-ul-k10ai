@@ -1,0 +1,23 @@
+{
+    "ext.k10ai.name": "Inferencia con modelos de imagen",
+    "k10ai.init.mode": "inicializar en modo [MODE] con el archivo de modelo personalizado [MODEL_FILE]",
+    "k10ai.mode.classification": "clasificación de imágenes",
+    "k10ai.mode.detection": "detección de objetos",
+    "k10ai.threshold": "establecer el umbral de confianza en [THRESH] %",
+    "k10ai.group.classify": "Resultados de clasificación de imágenes",
+    "k10ai.group.detect": "Resultados de detección de objetos",
+    "k10ai.detected": "¿se detectó algún objeto?",
+    "k10ai.classified": "¿hay resultados de clasificación?",
+    "k10ai.count.det": "cantidad de objetos detectados",
+    "k10ai.count.cls": "cantidad de resultados de clasificación",
+    "k10ai.field.det": "[FIELD] del objeto detectado n.º [INDEX]",
+    "k10ai.field.cls": "[FIELD] del resultado de clasificación n.º [INDEX]",
+    "k10ai.menu.det.name": "etiqueta",
+    "k10ai.menu.det.x": "X",
+    "k10ai.menu.det.y": "Y",
+    "k10ai.menu.det.w": "ancho",
+    "k10ai.menu.det.h": "alto",
+    "k10ai.menu.det.conf": "confianza",
+    "k10ai.menu.cls.name": "etiqueta",
+    "k10ai.menu.cls.conf": "confianza"
+}

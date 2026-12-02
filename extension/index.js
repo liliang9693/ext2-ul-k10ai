@@ -17,8 +17,12 @@ export default class K10AIExtension {
     }
 
     setLocale(locale) {
-        // Preserve the source's English-prefix rule and Chinese fallback.
-        setLocale(locale && locale.indexOf('en') === 0 ? 'en' : 'zh-cn');
+        const normalized = (locale || '').toLowerCase().replace(/_/g, '-');
+        const language = normalized.split('-')[0];
+        const fallback = /^zh-hant(?:-|$)/.test(normalized) ? 'zh-tw' :
+            language === 'es' ? 'es-419' : language;
+        const supported = [normalized, fallback].find(key => Object.prototype.hasOwnProperty.call(LocaleData, key));
+        setLocale(supported || 'zh-cn');
     }
 
     getCodePrimitives() {

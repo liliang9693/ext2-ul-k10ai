@@ -1,0 +1,23 @@
+{
+    "ext.k10ai.name": "影像模型推論",
+    "k10ai.init.mode": "初始化為 [MODE] 模式並載入自訓練模型檔案 [MODEL_FILE]",
+    "k10ai.mode.classification": "影像分類",
+    "k10ai.mode.detection": "物件偵測",
+    "k10ai.threshold": "設定信心度閾值為 [THRESH] %",
+    "k10ai.group.classify": "影像分類結果",
+    "k10ai.group.detect": "物件偵測結果",
+    "k10ai.detected": "偵測到物件？",
+    "k10ai.classified": "有分類結果？",
+    "k10ai.count.det": "取得偵測到的物件總數",
+    "k10ai.count.cls": "取得分類結果總數",
+    "k10ai.field.det": "取得第 [INDEX] 個偵測物件的 [FIELD]",
+    "k10ai.field.cls": "取得第 [INDEX] 筆分類結果的 [FIELD]",
+    "k10ai.menu.det.name": "標籤",
+    "k10ai.menu.det.x": "X",
+    "k10ai.menu.det.y": "Y",
+    "k10ai.menu.det.w": "寬度",
+    "k10ai.menu.det.h": "高度",
+    "k10ai.menu.det.conf": "信心度",
+    "k10ai.menu.cls.name": "標籤",
+    "k10ai.menu.cls.conf": "信心度"
+}

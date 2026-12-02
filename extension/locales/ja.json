@@ -1,0 +1,23 @@
+{
+    "ext.k10ai.name": "画像モデル推論",
+    "k10ai.init.mode": "自分で学習させたモデルファイル [MODEL_FILE] を読み込み、[MODE] モードで初期化する",
+    "k10ai.mode.classification": "画像分類",
+    "k10ai.mode.detection": "物体検出",
+    "k10ai.threshold": "信頼度のしきい値を [THRESH] % に設定する",
+    "k10ai.group.classify": "画像分類の結果",
+    "k10ai.group.detect": "物体検出の結果",
+    "k10ai.detected": "物体が検出された？",
+    "k10ai.classified": "分類結果がある？",
+    "k10ai.count.det": "検出した物体の数",
+    "k10ai.count.cls": "分類結果の数",
+    "k10ai.field.det": "検出した [INDEX] 番目の物体の [FIELD]",
+    "k10ai.field.cls": "[INDEX] 番目の分類結果の [FIELD]",
+    "k10ai.menu.det.name": "ラベル",
+    "k10ai.menu.det.x": "X",
+    "k10ai.menu.det.y": "Y",
+    "k10ai.menu.det.w": "幅",
+    "k10ai.menu.det.h": "高さ",
+    "k10ai.menu.det.conf": "信頼度",
+    "k10ai.menu.cls.name": "ラベル",
+    "k10ai.menu.cls.conf": "信頼度"
+}

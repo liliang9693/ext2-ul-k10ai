@@ -1,0 +1,23 @@
+{
+    "ext.k10ai.name": "이미지 모델 추론",
+    "k10ai.init.mode": "[MODE] 모드로 초기화하고 직접 학습한 모델 파일 [MODEL_FILE] 불러오기",
+    "k10ai.mode.classification": "이미지 분류",
+    "k10ai.mode.detection": "객체 탐지",
+    "k10ai.threshold": "신뢰도 임계값을 [THRESH] %로 설정하기",
+    "k10ai.group.classify": "이미지 분류 결과",
+    "k10ai.group.detect": "객체 탐지 결과",
+    "k10ai.detected": "객체가 탐지되었는가?",
+    "k10ai.classified": "분류 결과가 있는가?",
+    "k10ai.count.det": "탐지된 객체 수",
+    "k10ai.count.cls": "분류 결과 수",
+    "k10ai.field.det": "탐지된 [INDEX]번째 객체의 [FIELD]",
+    "k10ai.field.cls": "[INDEX]번째 분류 결과의 [FIELD]",
+    "k10ai.menu.det.name": "라벨",
+    "k10ai.menu.det.x": "X",
+    "k10ai.menu.det.y": "Y",
+    "k10ai.menu.det.w": "너비",
+    "k10ai.menu.det.h": "높이",
+    "k10ai.menu.det.conf": "신뢰도",
+    "k10ai.menu.cls.name": "라벨",
+    "k10ai.menu.cls.conf": "신뢰도"
+}

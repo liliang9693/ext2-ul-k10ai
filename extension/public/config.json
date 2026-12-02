@@ -5,11 +5,27 @@
 	"version": "0.1.9",
 	"name": {
 		"zh-cn": "图像模型推理",
-		"en": "Image Model Inference"
+		"en": "Image Model Inference",
+		"zh-tw": "影像模型推論",
+		"ko": "이미지 모델 추론",
+		"pt": "Inferência com modelos de imagem",
+		"pt-br": "Inferência com modelos de imagem",
+		"es": "Inferencia con modelos de imagen",
+		"es-419": "Inferencia con modelos de imagen",
+		"fr": "Inférence par modèle d’image",
+		"ja": "画像モデル推論"
 	},
 	"description": {
 		"zh-cn": "在行空板K10上部署图像分类和目标检测模型",
-		"en": "Deploy image classification and object detection models on the UNIHIKER K10"
+		"en": "Deploy image classification and object detection models on the UNIHIKER K10",
+		"zh-tw": "在行空板 K10 上部署影像分類與物件偵測模型",
+		"ko": "UNIHIKER K10에 이미지 분류 및 객체 탐지 모델을 배포합니다",
+		"pt": "Implemente modelos de classificação de imagens e deteção de objetos no UNIHIKER K10",
+		"pt-br": "Implante modelos de classificação de imagens e detecção de objetos no UNIHIKER K10",
+		"es": "Implementa modelos de clasificación de imágenes y detección de objetos en UNIHIKER K10",
+		"es-419": "Implementa modelos de clasificación de imágenes y detección de objetos en UNIHIKER K10",
+		"fr": "Déployez des modèles de classification d’images et de détection d’objets sur UNIHIKER K10",
+		"ja": "UNIHIKER K10 に画像分類モデルと物体検出モデルをデプロイします"
 	},
 	"cover": "cover.png",
 	"isDevice": false,
