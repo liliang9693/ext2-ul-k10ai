@@ -31,70 +31,10 @@ function selectedModelName(block) {
     return assetBlock.getFieldValue('BLOCK_ASSET') || '';
 }
 
-function assetFileName(asset) {
-    const raw = asset && (asset.name || asset.fileName || asset.filename ||
-        asset.originalName || asset.md5ext) || '';
-    const slash = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
-    return slash >= 0 ? raw.slice(slash + 1) : raw;
-}
-
-// K10 一次只能烧一个模型。Mind+ 会把所有仍留在资源管理器中的 ZIP 同时展开到
-// TEMP_ASSETS；旧 ZIP 即使没有 blockId 也会参与，造成 model_config.h 覆盖或缺失。
-// 因此保留当前文件并删除其他 ZIP，非 ZIP 项目资源不动。
-function keepModelAsset(runtime, block) {
-    const manager = runtime && runtime.projectAssetManager;
-    const assets = manager && manager._assets;
-    if (!assets || !block || !block.id) {
-        return;
-    }
-    const name = selectedModelName(block);
-    const input = typeof block.getInputTargetBlock === 'function'
-        ? block.getInputTargetBlock('MODEL_FILE')
-        : null;
-    const inputId = input && input.id;
-    let chosen = null;
-    if (name) {
-        for (let i = 0; i < assets.length; i++) {
-            if (assets[i] && assetFileName(assets[i]) === name) {
-                chosen = assets[i];
-            }
-        }
-    }
-    if (!chosen && !name) {
-        for (let i = 0; i < assets.length; i++) {
-            if (assets[i] &&
-                (assets[i].blockId === block.id ||
-                 (inputId && assets[i].blockId === inputId))) {
-                chosen = assets[i];
-                break;
-            }
-        }
-    }
-    if (!chosen) {
-        return;
-    }
-    for (let i = assets.length - 1; i >= 0; i--) {
-        const asset = assets[i];
-        if (!asset || asset === chosen) {
-            continue;
-        }
-        if (/\.zip$/i.test(assetFileName(asset)))
-            assets.splice(i, 1);
-    }
-    // FieldBlockAsset 保存文件时使用 parentBlock_.id；getProjectAssets 也只保留
-    // 工作区内真实存在的 blockId。绑定到影子输入 ID 会被过滤，导致 TEMP_ASSETS 为空。
-    chosen.blockId = block.id;
-}
-
 export default class Func {
-    constructor(runtime) {
-        this.runtime = runtime;
-    }
-
     initMode(generator, block, parameter) {
         includeModelLibrary(generator);
-        // 模型文件由 Mind+ 在烧录时处理；Arduino 代码只启动选中的模式。
-        keepModelAsset(this.runtime, block);
+        // 模型资源由 Mind+ 管理；这里只读取文件名用于调试注释。
         const name = String(selectedModelName(block) || 'none').replace(/[\r\n*]/g, ' ');
         const call = parameter.MODE.code === 'detection' ? 'k10ai_use_detection();' : 'k10ai_use_classification();';
         return `/* [K10AI] model=${name} */\n${call}`;

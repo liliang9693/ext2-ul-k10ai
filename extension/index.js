@@ -13,7 +13,7 @@ export default class K10AIExtension {
     constructor(runtime, extensionId) {
         this.runtime = runtime;
         this.extensionId = extensionId;
-        this.funcs = new Func(runtime);
+        this.funcs = new Func();
     }
 
     setLocale(locale) {
