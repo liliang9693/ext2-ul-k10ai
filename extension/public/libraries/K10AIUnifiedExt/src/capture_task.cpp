@@ -51,7 +51,7 @@ namespace
     if (!k10aiThumbChanged(s_overlayThumb, live))
       return;
     s_hasOverlay = false;
-    Serial.printf("[K10AI] 实时画面已变，擦掉过期框\n");
+    K10AI_PRINTF("[K10AI] 实时画面已变，擦掉过期框\n");
     ScreenDets empty;
     memset(&empty, 0, sizeof(empty));
     empty.top_cls = -1;
@@ -79,7 +79,7 @@ namespace
       {
         if (!s_warnedQueue)
         {
-          Serial.printf("[K10AI] 摄像头队列还不存在，请先运行打开摄像头的积木\n");
+          K10AI_PRINTF("[K10AI] 摄像头队列还不存在，请先运行打开摄像头的积木\n");
           s_warnedQueue = true;
         }
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -91,7 +91,7 @@ namespace
       {
         if (!s_warnedCanvas)
         {
-          Serial.printf("[K10AI] 画布还不存在，请先运行打开摄像头的积木\n");
+          K10AI_PRINTF("[K10AI] 画布还不存在，请先运行打开摄像头的积木\n");
           s_warnedCanvas = true;
         }
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -106,7 +106,7 @@ namespace
         uint32_t now = millis();
         if (now - s_lastPeekLog > 1000)
         {
-          Serial.printf("[K10AI] 取帧失败: peek 超时或缓冲为空\n");
+          K10AI_PRINTF("[K10AI] 取帧失败: peek 超时或缓冲为空\n");
           s_lastPeekLog = now;
         }
         continue;
@@ -116,21 +116,21 @@ namespace
       int fh = fb->height;
       if (fw <= 0 || fh <= 0)
       {
-        Serial.printf("[K10AI] 取帧失败: 帧尺寸 %dx%d\n", fw, fh);
+        K10AI_PRINTF("[K10AI] 取帧失败: 帧尺寸 %dx%d\n", fw, fh);
         vTaskDelay(pdMS_TO_TICKS(200));
         continue;
       }
       size_t n = (size_t)fw * (size_t)fh * 2;
       if (n == 0 || n > fb->len)
       {
-        Serial.printf("[K10AI] 取帧失败: 缓冲 %u 字节，帧是 %dx%d\n",
+        K10AI_PRINTF("[K10AI] 取帧失败: 缓冲 %u 字节，帧是 %dx%d\n",
                       (unsigned)fb->len, fw, fh);
         vTaskDelay(pdMS_TO_TICKS(200));
         continue;
       }
       if (!s_frame || n > s_frameCap)
       {
-        Serial.printf("[K10AI] 复制失败: 帧缓冲 %u 字节，帧是 %dx%d\n",
+        K10AI_PRINTF("[K10AI] 复制失败: 帧缓冲 %u 字节，帧是 %dx%d\n",
                       (unsigned)s_frameCap, fw, fh);
         vTaskDelay(pdMS_TO_TICKS(200));
         continue;
@@ -167,12 +167,12 @@ bool captureReserveFrame()
   s_frame = (uint8_t *)ps_malloc(n);
   if (!s_frame)
   {
-    Serial.printf("[K10AI] 帧缓冲分配失败 %u 字节\n", (unsigned)n);
+    K10AI_PRINTF("[K10AI] 帧缓冲分配失败 %u 字节\n", (unsigned)n);
     return false;
   }
   s_frameCap = n;
-  Serial.printf("[K10AI] 帧缓冲 %u 字节已预留\n", (unsigned)n);
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] 帧缓冲 %u 字节已预留\n", (unsigned)n);
+  K10AI_FLUSH();
   return true;
 }
 
@@ -220,7 +220,7 @@ bool captureTaskStart(QueueHandle_t aiQueue)
                                           &s_capTaskHandle, 0);
   if (ok != pdPASS)
   {
-    Serial.printf("[K10AI] 取帧任务创建失败\n");
+    K10AI_PRINTF("[K10AI] 取帧任务创建失败\n");
     s_capTaskHandle = nullptr;
     return false;
   }
@@ -231,7 +231,7 @@ bool captureTaskStart(QueueHandle_t aiQueue)
                                  &s_overlayTaskHandle, 1);
     if (ok != pdPASS)
     {
-      Serial.printf("[K10AI] 擦框任务创建失败，过期框要等本轮推理结束\n");
+      K10AI_PRINTF("[K10AI] 擦框任务创建失败，过期框要等本轮推理结束\n");
       s_overlayTaskHandle = nullptr;
     }
   }

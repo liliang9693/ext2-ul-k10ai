@@ -6,6 +6,10 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
+#ifndef K10AI_DEBUG_SERIAL
+#define K10AI_DEBUG_SERIAL 0
+#endif
+
 static uint8_t *s_filt = NULL;
 static int s_filt_cap = 0;
 static uint8_t *s_scratch = NULL;
@@ -43,9 +47,11 @@ void *esp_nn_scratch_from_internal(int bytes)
                 alloc, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
             s_scratch_cap = s_scratch ? (int)alloc : -1;
         }
+#if K10AI_DEBUG_SERIAL
         printf(s_scratch
                    ? "[K10AI] 卷积 scratch 改走内部 RAM\n"
                    : "[K10AI] 内部 RAM 余量不足，scratch 仍在 PSRAM\n");
+#endif
     }
     if (s_scratch_cap <= 0) {
         ++s_stats.scratch_fallbacks;
@@ -76,10 +82,12 @@ const int8_t *esp_nn_filter_from_internal(const int8_t *filter, int bytes)
         s_filt = (uint8_t *)heap_caps_malloc(48 * 1024 + 15,
                                             MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         s_filt_cap = s_filt ? 48 * 1024 + 15 : -1;
+#if K10AI_DEBUG_SERIAL
         if (s_filt)
             printf("[K10AI] 卷积权重改走内部 RAM\n");
         else
             printf("[K10AI] 内部 RAM 不够，权重仍在 PSRAM\n");
+#endif
     }
     if (s_filt_cap <= 0) {
         ++s_stats.fallbacks;

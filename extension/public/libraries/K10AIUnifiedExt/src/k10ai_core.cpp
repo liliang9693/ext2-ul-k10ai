@@ -28,13 +28,6 @@ namespace
   void configureLogs()
   {
     esp_log_level_set("*", ESP_LOG_WARN);
-    esp_log_level_set("AI_TASK", ESP_LOG_INFO);
-    esp_log_level_set("CAMERA", ESP_LOG_INFO);
-    esp_log_level_set("CAMERA_TASK", ESP_LOG_INFO);
-    esp_log_level_set("SCREEN", ESP_LOG_INFO);
-    esp_log_level_set("MODEL", ESP_LOG_INFO);
-    esp_log_level_set("K10AI", ESP_LOG_INFO);
-    esp_log_level_set("K10AI_MODEL", ESP_LOG_INFO);
   }
 }
 
@@ -67,9 +60,9 @@ bool k10ai_init()
   if (!s_modelLoaded)
   {
     if (k10ai_load_default_model())
-      Serial.printf("[K10AI] 模型装配成功 name=%s\n", s_cfg && s_cfg->name ? s_cfg->name : "?");
+      K10AI_PRINTF("[K10AI] 模型装配成功 name=%s\n", s_cfg && s_cfg->name ? s_cfg->name : "?");
     else
-      Serial.printf("[K10AI] 模型装配失败\n");
+      K10AI_PRINTF("[K10AI] 模型装配失败\n");
   }
   return true;
 }
@@ -119,23 +112,23 @@ bool k10ai_start()
     return true;
   if (!s_modelLoaded)
   {
-    Serial.printf("[K10AI] start FAILED: model not loaded\n");
+    K10AI_PRINTF("[K10AI] start FAILED: model not loaded\n");
     ESP_LOGE(LOCAL_TAG, "模型未装配: flash 模型加载失败, 请确认模型 zip 已选择并重新上传");
     return false;
   }
   if (!aiTaskStart(s_aiQueue))
   {
-    Serial.printf("[K10AI] 推理任务启动失败\n");
+    K10AI_PRINTF("[K10AI] 推理任务启动失败\n");
     return false;
   }
   if (!captureTaskStart(s_aiQueue))
   {
     aiTaskStop();
-    Serial.printf("[K10AI] 推理任务启动失败\n");
+    K10AI_PRINTF("[K10AI] 推理任务启动失败\n");
     return false;
   }
   s_running = true;
-  Serial.printf("[K10AI] 推理任务启动\n");
+  K10AI_PRINTF("[K10AI] 推理任务启动\n");
   return true;
 }
 
@@ -151,7 +144,7 @@ void k10ai_stop()
   s_snapshot.top_cls = -1;
   s_snapshotValid = false;
   portEXIT_CRITICAL(&s_snapMux);
-  Serial.printf("[K10AI] 推理任务停止\n");
+  K10AI_PRINTF("[K10AI] 推理任务停止\n");
 }
 
 namespace
@@ -161,12 +154,12 @@ namespace
   bool useMode(bool wantDet)
   {
     const char *modeName = wantDet ? "detection" : "classification";
-    Serial.printf("[K10AI] 开始切换 mode=%s\n", modeName);
+    K10AI_PRINTF("[K10AI] 开始切换 mode=%s\n", modeName);
     if (!k10ai_init())
       return false;
     if (!s_modelLoaded)
     {
-      Serial.printf("[K10AI] 模型加载失败 name=%s mode=%s\n",
+      K10AI_PRINTF("[K10AI] 模型加载失败 name=%s mode=%s\n",
                     s_cfg && s_cfg->name ? s_cfg->name : "?", modeName);
       return false;
     }
@@ -175,7 +168,7 @@ namespace
     {
       if (!s_modeWarned)
       {
-        Serial.printf("[K10AI] 模式不一致: 积木=%s 模型=%s name=%s\n", modeName,
+        K10AI_PRINTF("[K10AI] 模式不一致: 积木=%s 模型=%s name=%s\n", modeName,
                       k10ai_is_detection() ? "detection" : "classification",
                       s_cfg->name ? s_cfg->name : "?");
         s_modeWarned = true;
@@ -187,7 +180,7 @@ namespace
     s_modeWarned = false;
     if (s_running)
       k10ai_stop();
-    Serial.printf("[K10AI] 模型加载成功 name=%s mode=%s\n",
+    K10AI_PRINTF("[K10AI] 模型加载成功 name=%s mode=%s\n",
                   s_cfg->name ? s_cfg->name : "?", modeName);
     return k10ai_start();
   }
@@ -226,7 +219,7 @@ void k10ai_set_conf_threshold(float threshold)
   if (threshold > 0.99f)
     threshold = 0.99f;
   aiTaskSetConfThreshold(threshold);
-  Serial.printf("[K10AI] 置信度阈值 %.0f%%\n", threshold * 100.0f);
+  K10AI_PRINTF("[K10AI] 置信度阈值 %.0f%%\n", threshold * 100.0f);
 }
 
 int k10ai_get_count()

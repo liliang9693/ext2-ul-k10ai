@@ -46,7 +46,6 @@ extern "C" {
 #define LOCAL_TAG "K10AI_MODEL"
 
 // 诊断直出 (USB CDC 串口, Mind+ 监视器可见; ESP_LOG 可能走 UART0 不可见)
-#define K10AI_LOGF(...) do { Serial.printf("[K10AI] " __VA_ARGS__); Serial.println(); } while (0)
 
 // 统一配置装配: 分类模型 (带 MODEL_IS_BINARY 宏) 与检测模型 (无该宏) 双形态
 // 注意: 不能用 #ifdef kAnchors 判定 —— 检测配置里 kAnchors 是 static const
@@ -105,12 +104,16 @@ static bool try_mount_littlefs(const char *base)
 }
 
 /// 原生 VFS 列目录 (dirent), 打印文件名+大小
-static void list_dir_raw(const char *dirpath)
+/// user=true: 积木「打印模型信息」始终输出; 否则受 K10AI_DEBUG_SERIAL 控制
+static void list_dir_raw(const char *dirpath, bool user)
 {
     DIR *d = opendir(dirpath);
     if (!d)
     {
-        K10AI_LOGF("opendir %s FAILED", dirpath);
+        if (user)
+            K10AI_USER_LOGF("opendir %s FAILED", dirpath);
+        else
+            K10AI_LOGF("opendir %s FAILED", dirpath);
         return;
     }
     struct dirent *e;
@@ -123,7 +126,10 @@ static void list_dir_raw(const char *dirpath)
         unsigned sz = 0;
         if (stat(fp, &st) == 0)
             sz = (unsigned)st.st_size;
-        Serial.printf(" %s(%u)", e->d_name, sz);
+        if (user)
+            K10AI_USER_PRINTF(" %s(%u)", e->d_name, sz);
+        else
+            K10AI_PRINTF(" %s(%u)", e->d_name, sz);
     }
     closedir(d);
 }
@@ -177,10 +183,10 @@ bool k10ai_load_default_model()
         // 前 16 字节十六进制: 判断 Mind+ 写入的是裸 tflite 还是其他格式
         if (err == ESP_OK)
         {
-            Serial.print("[K10AI] head16:");
+            K10AI_PRINT("[K10AI] head16:");
             for (int i = 0; i < 16 && i < (int)part->size; i++)
-                Serial.printf(" %02X", map[i]);
-            Serial.println();
+                K10AI_PRINTF(" %02X", map[i]);
+            K10AI_PRINTLN();
         }
         // tflite flatbuffer 魔数 "TFL3" 位于偏移 4; 未烧录/非 tflite 时回退 SPIFFS
         const bool tfl3 = (err == ESP_OK && part->size > 8 &&
@@ -231,18 +237,18 @@ bool k10ai_load_default_model()
             return false;
         }
         // SPIFFS 兜底 (Arduino API)
-        Serial.print("[K10AI] spiffs files:");
+        K10AI_PRINT("[K10AI] spiffs files:");
         fs::File root = SPIFFS.open("/");
         if (root)
         {
             fs::File f = root.openNextFile();
             while (f)
             {
-                Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
+                K10AI_PRINTF(" %s(%u)", f.name(), (unsigned)f.size());
                 f = root.openNextFile();
             }
         }
-        Serial.println();
+        K10AI_PRINTLN();
         fs::File file = SPIFFS.open("/model.tflite", FILE_READ);
         if (!file)
         {
@@ -277,9 +283,9 @@ bool k10ai_load_default_model()
     }
 
     // LittleFS 已挂载到 /lf: 原生 VFS 列目录 + 读模型
-    Serial.print("[K10AI] littlefs files:");
-    list_dir_raw("/lf");
-    Serial.println();
+    K10AI_PRINT("[K10AI] littlefs files:");
+    list_dir_raw("/lf", false);
+    K10AI_PRINTLN();
 
     // 找模型文件: 优先 /lf/model.tflite, 否则取根目录第一个文件
     char fpath[128] = {0};
@@ -320,7 +326,7 @@ bool k10ai_load_default_model()
     // 后面的读文件和创建解释器可能要几十秒。先打出这一行，避免串口停在校验信息上看起来像死机。
     K10AI_LOGF("reading %ld bytes into PSRAM, free=%u",
                len, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    Serial.flush();
+    K10AI_FLUSH();
     if (len != (long)(unsigned)MODEL_TFLITE_SIZE)
         K10AI_LOGF("WARN: size mismatch with model_config.h!");
     uint8_t *buf = (uint8_t *)ps_malloc(len);
@@ -339,7 +345,7 @@ bool k10ai_load_default_model()
         return false;
     }
     K10AI_LOGF("read %u bytes, creating interpreter", (unsigned)rd);
-    Serial.flush();
+    K10AI_FLUSH();
     // 成功后缓冲被 aiTaskInit 持有 (推理全程使用), 仅失败时释放
     if (!k10ai_load_model_from(buf, len, &k10ai_model_cfg, nullptr, /*from_mmap=*/false))
     {
@@ -354,9 +360,9 @@ bool k10ai_load_default_model()
 /// 积木「打印模型信息到串口」: 随时/反复调用, 诊断模型配置/装配状态/flash 存储
 void k10ai_print_model_info()
 {
-    K10AI_LOGF("==== model info ====");
+    K10AI_USER_LOGF("==== model info ====");
     // 1) 模型配置常量 (来自 model_config.h, 随模型 zip 编入固件)
-    K10AI_LOGF("cfg: name=%s classes=%d input=%d source=%d arena=%uKB mode=%s",
+    K10AI_USER_LOGF("cfg: name=%s classes=%d input=%d source=%d arena=%uKB mode=%s",
                MODEL_NAME, MODEL_NUM_CLASSES, MODEL_INPUT_SIZE, MODEL_SOURCE_SIZE,
                (unsigned)(TENSOR_ARENA_BYTES / 1024),
 #ifdef MODEL_IS_BINARY
@@ -365,96 +371,96 @@ void k10ai_print_model_info()
                "detection"
 #endif
     );
-    K10AI_LOGF("cfg: tflite_size=%u sha32=%08lx",
+    K10AI_USER_LOGF("cfg: tflite_size=%u sha32=%08lx",
                (unsigned)MODEL_TFLITE_SIZE, (unsigned long)MODEL_SHA256_32);
-    Serial.print("[K10AI] labels:");
+    K10AI_USER_PRINT("[K10AI] labels:");
     for (int i = 0; i < MODEL_NUM_CLASSES && K10AI_LABELS_TABLE && K10AI_LABELS_TABLE[i]; i++)
-        Serial.printf(" %s", K10AI_LABELS_TABLE[i]);
-    Serial.println();
+        K10AI_USER_PRINTF(" %s", K10AI_LABELS_TABLE[i]);
+    K10AI_USER_PRINTLN();
     // 2) 装配状态 (k10ai_core.cpp 快照)
-    K10AI_LOGF("state: model_ready=%d running=%d",
+    K10AI_USER_LOGF("state: model_ready=%d running=%d",
                k10ai_model_ready() ? 1 : 0, k10ai_running() ? 1 : 0);
     // 3) "model" 分区: 是否存在 + 前 16 字节 (esp_partition_read, 不做 mmap)
     const esp_partition_t *part = esp_partition_find_first(
         ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "model");
     if (part == nullptr)
     {
-        K10AI_LOGF("partition 'model' NOT FOUND (分区表无此分区)");
+        K10AI_USER_LOGF("partition 'model' NOT FOUND (分区表无此分区)");
     }
     else
     {
-        K10AI_LOGF("partition 'model' @0x%08X size=%uKB",
+        K10AI_USER_LOGF("partition 'model' @0x%08X size=%uKB",
                    (unsigned)part->address, (unsigned)(part->size / 1024));
         uint8_t head[16] = {0};
         esp_err_t rerr = esp_partition_read(part, 0, head, sizeof(head));
         if (rerr != ESP_OK)
         {
-            K10AI_LOGF("head16: read FAILED err=%d", (int)rerr);
+            K10AI_USER_LOGF("head16: read FAILED err=%d", (int)rerr);
         }
         else
         {
-            Serial.print("[K10AI] head16:");
+            K10AI_USER_PRINT("[K10AI] head16:");
             for (int i = 0; i < 16; i++)
-                Serial.printf(" %02X", head[i]);
-            Serial.println();
+                K10AI_USER_PRINTF(" %02X", head[i]);
+            K10AI_USER_PRINTLN();
             const bool tfl3 = (part->size > 8 && head[4] == 'T' &&
                                head[5] == 'F' && head[6] == 'L' && head[7] == '3');
-            K10AI_LOGF("head16: %s", tfl3 ? "TFL3 magic @4 OK (裸 tflite)"
+            K10AI_USER_LOGF("head16: %s", tfl3 ? "TFL3 magic @4 OK (裸 tflite)"
                                           : "no TFL3 magic @4");
         }
     }
     // 4) 文件系统 (挂在 model 分区): 优先 LittleFS (直接调 esp_littlefs 拿错误码), 回退 SPIFFS
     if (try_mount_littlefs("/lf"))
     {
-        Serial.print("[K10AI] littlefs files:");
-        list_dir_raw("/lf");
-        Serial.println();
+        K10AI_USER_PRINT("[K10AI] littlefs files:");
+        list_dir_raw("/lf", true);
+        K10AI_USER_PRINTLN();
         char fpath[128];
         snprintf(fpath, sizeof(fpath), "/lf/model.tflite");
         FILE *fp = fopen(fpath, "rb");
         if (fp)
         {
             fseek(fp, 0, SEEK_END);
-            K10AI_LOGF("littlefs /model.tflite size=%ld (expect=%u)",
+            K10AI_USER_LOGF("littlefs /model.tflite size=%ld (expect=%u)",
                        ftell(fp), (unsigned)MODEL_TFLITE_SIZE);
             fclose(fp);
         }
         else
         {
-            K10AI_LOGF("littlefs: /model.tflite NOT FOUND");
+            K10AI_USER_LOGF("littlefs: /model.tflite NOT FOUND");
         }
     }
     else if (SPIFFS.begin(false))
     {
-        K10AI_LOGF("SPIFFS mounted (fallback)");
-        Serial.print("[K10AI] spiffs files:");
+        K10AI_USER_LOGF("SPIFFS mounted (fallback)");
+        K10AI_USER_PRINT("[K10AI] spiffs files:");
         fs::File root = SPIFFS.open("/");
         if (root)
         {
             fs::File f = root.openNextFile();
             while (f)
             {
-                Serial.printf(" %s(%u)", f.name(), (unsigned)f.size());
+                K10AI_USER_PRINTF(" %s(%u)", f.name(), (unsigned)f.size());
                 f = root.openNextFile();
             }
         }
-        Serial.println();
+        K10AI_USER_PRINTLN();
         if (SPIFFS.exists("/model.tflite"))
         {
             fs::File mf = SPIFFS.open("/model.tflite", FILE_READ);
-            K10AI_LOGF("spiffs /model.tflite size=%u (expect=%u)",
+            K10AI_USER_LOGF("spiffs /model.tflite size=%u (expect=%u)",
                        (unsigned)mf.size(), (unsigned)MODEL_TFLITE_SIZE);
             mf.close();
         }
         else
         {
-            K10AI_LOGF("spiffs: /model.tflite NOT FOUND");
+            K10AI_USER_LOGF("spiffs: /model.tflite NOT FOUND");
         }
         SPIFFS.end();
     }
     else
     {
-        K10AI_LOGF("fs: mount FAILED (LittleFS/SPIFFS 均失败)");
+        K10AI_USER_LOGF("fs: mount FAILED (LittleFS/SPIFFS 均失败)");
     }
-    K10AI_LOGF("==== end ====");
+    K10AI_USER_LOGF("==== end ====");
 }

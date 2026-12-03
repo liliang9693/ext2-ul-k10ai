@@ -482,9 +482,9 @@ static bool verifyModel(const unsigned char *data, unsigned len,
              (unsigned long)got, (unsigned long)cfg->sha256_32);
     return false;
   }
-  Serial.printf("[K10AI] 模型校验通过 name=%s size=%u sha32=0x%08lx\n",
+  K10AI_PRINTF("[K10AI] 模型校验通过 name=%s size=%u sha32=0x%08lx\n",
                 cfg->name ? cfg->name : "?", len, (unsigned long)got);
-  Serial.flush();
+  K10AI_FLUSH();
   return true;
 }
 
@@ -500,15 +500,15 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
   {
     return kTfLiteError;
   }
-  Serial.printf("[K10AI] 分配 arena %uKB, PSRAM 剩余 %u\n",
+  K10AI_PRINTF("[K10AI] 分配 arena %uKB, PSRAM 剩余 %u\n",
                 (unsigned)(cfg->arena_bytes / 1024),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  Serial.flush();
+  K10AI_FLUSH();
   tensor_arena = (uint8_t *)ps_malloc(cfg->arena_bytes);
   if (!tensor_arena)
   {
-    Serial.printf("[K10AI] arena 分配失败 %u 字节\n", (unsigned)cfg->arena_bytes);
-    Serial.flush();
+    K10AI_PRINTF("[K10AI] arena 分配失败 %u 字节\n", (unsigned)cfg->arena_bytes);
+    K10AI_FLUSH();
     return kTfLiteError;
   }
   model = tflite::GetModel(model_data);
@@ -526,20 +526,20 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
   interpreter = &static_interpreter;
 
   // AllocateTensors 在大模型上可能超过看门狗时间，期间串口没有输出就像卡死。
-  Serial.printf("[K10AI] AllocateTensors...\n");
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] AllocateTensors...\n");
+  K10AI_FLUSH();
   const bool wdtOn = esp_task_wdt_delete(xTaskGetCurrentTaskHandle()) == ESP_OK;
   TfLiteStatus allocate_status = interpreter->AllocateTensors();
   if (wdtOn)
     esp_task_wdt_add(xTaskGetCurrentTaskHandle());
   if (allocate_status != kTfLiteOk)
   {
-    Serial.printf("[K10AI] AllocateTensors 失败\n");
-    Serial.flush();
+    K10AI_PRINTF("[K10AI] AllocateTensors 失败\n");
+    K10AI_FLUSH();
     return kTfLiteError;
   }
-  Serial.printf("[K10AI] AllocateTensors 完成\n");
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] AllocateTensors 完成\n");
+  K10AI_FLUSH();
   buildSigmoidTable(); // sigmoid 查表 (二分类解码用, 检测模式闲置)
   input = interpreter->input(0);
   ESP_LOGI(LOCAL_TAG, "Input Shape");
@@ -619,7 +619,7 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
     if (model_input_width != model_input_height ||
         !k10aiDetectGeometryFromInput(model_input_width, fs, off, &anchors))
     {
-      Serial.printf("[K10AI] 检测输入 %dx%d 不是 32 的倍数，无法适配 96/160/224\n",
+      K10AI_PRINTF("[K10AI] 检测输入 %dx%d 不是 32 的倍数，无法适配 96/160/224\n",
                     model_input_width, model_input_height);
       return kTfLiteError;
     }
@@ -644,7 +644,7 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
     }
     else
     {
-      Serial.printf(
+      K10AI_PRINTF(
           "[K10AI] 输出与输入 %d 不匹配 (期望 cls=%d/box=%d, 实际 %d/%d)\n",
           model_input_width, expect_cls, expect_box, elems0, elems1);
       return kTfLiteError;
@@ -652,14 +652,14 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
     if (s_runtime_cfg.input_size != model_input_width ||
         s_runtime_cfg.anchors != anchors)
     {
-      Serial.printf(
+      K10AI_PRINTF(
           "[K10AI] 按 tflite 输入适配检测几何: %d -> %d 特征 %d/%d/%d anchors %d (配置曾为 %d/%d)\n",
           s_runtime_cfg.input_size, model_input_width, fs[0], fs[1], fs[2],
           anchors, s_runtime_cfg.input_size, s_runtime_cfg.anchors);
     }
     else
     {
-      Serial.printf("[K10AI] 检测几何 输入=%d 特征=%d/%d/%d anchors=%d\n",
+      K10AI_PRINTF("[K10AI] 检测几何 输入=%d 特征=%d/%d/%d anchors=%d\n",
                     model_input_width, fs[0], fs[1], fs[2], anchors);
     }
     s_runtime_cfg.input_size = model_input_width;
@@ -698,9 +698,9 @@ static TfLiteStatus initTFInterpreter(const unsigned char *model_data,
   resized_buffer = (uint8_t *)ps_malloc(model_input_width * model_input_height * model_input_channels);
   if (!resized_buffer)
   {
-    Serial.printf("[K10AI] 输入缓冲分配失败 %d 字节\n",
+    K10AI_PRINTF("[K10AI] 输入缓冲分配失败 %d 字节\n",
                   model_input_width * model_input_height * model_input_channels);
-    Serial.flush();
+    K10AI_FLUSH();
     return kTfLiteError;
   }
 
@@ -832,7 +832,7 @@ void aiTask(void *pvParameters)
       }
       const int64_t post_end_us = esp_timer_get_time();
 
-      Serial.printf("[K10AI] 帧 %dx%d 推理 %ums 结果 %d 最高 %d%%\n", fw, fh,
+      K10AI_PRINTF("[K10AI] 帧 %dx%d 推理 %ums 结果 %d 最高 %d%%\n", fw, fh,
                     (unsigned)infer_ms, sd.ndet,
                     (int)(sd.top_conf * 100.0f + 0.5f));
       // 推理要数秒。结果对应的是旧帧，实时画面可能已经换了目标。
@@ -840,7 +840,7 @@ void aiTask(void *pvParameters)
           resized_buffer, model_input_width, model_input_height, s_crop);
       if (stale)
       {
-        Serial.printf("[K10AI] 画面已变，丢弃过期框\n");
+        K10AI_PRINTF("[K10AI] 画面已变，丢弃过期框\n");
         sd.ndet = 0;
         sd.top_cls = -1;
         captureDropOverlay();
@@ -858,7 +858,7 @@ void aiTask(void *pvParameters)
       const int64_t frame_end_us = esp_timer_get_time();
       const EspNnSramFilterStats filter_stats = esp_nn_sram_filter_get_stats();
       ++frame_no;
-      Serial.printf(
+      K10AI_PRINTF(
           "[K10AI][PERF] frame=%u pre=%lldus invoke=%lldus post=%lldus "
           "stale=%lldus publish=%lldus total=%lldus hash=%08lx\n",
           (unsigned)frame_no,
@@ -869,12 +869,12 @@ void aiTask(void *pvParameters)
           (long long)(frame_end_us - stale_end_us),
           (long long)(frame_end_us - frame_start_us),
           (unsigned long)output_hash);
-      Serial.printf(
+      K10AI_PRINTF(
           "[K10AI][OPS] conv=%lldus depthwise=%lldus add=%lldus mul=%lldus "
           "pool=%lldus fc=%lldus softmax=%lldus\n",
           conv_total_time, dc_total_time, add_total_time, mul_total_time,
           pooling_total_time, fc_total_time, softmax_total_time);
-      Serial.printf(
+      K10AI_PRINTF(
           "[K10AI][SRAM] calls=%u hits=%u fallback=%u disabled=%u "
           "scratch_hit=%u scratch_fallback=%u copied=%lluB copy=%lluus "
           "free=%u min=%u\n",
@@ -886,7 +886,7 @@ void aiTask(void *pvParameters)
           (unsigned long long)filter_stats.copy_us,
           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
-      Serial.printf("[K10AI] 画框完成 栈剩余 %u\n",
+      K10AI_PRINTF("[K10AI] 画框完成 栈剩余 %u\n",
                     (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     }
   }
@@ -1027,13 +1027,13 @@ static void runSelfTest() __attribute__((unused));
 static void runSelfTest()
 {
   // 自检在 setup 里同步跑完才开始摄像头推理，所以每张都要打出进度。
-  Serial.printf("[K10AI] 自检开始 %d 张, 输入 %dx%d\n",
+  K10AI_PRINTF("[K10AI] 自检开始 %d 张, 输入 %dx%d\n",
                 NUM_TEST_IMAGES, TEST_IMG_SIZE, TEST_IMG_SIZE);
-  Serial.flush();
+  K10AI_FLUSH();
   for (int i = 0; i < NUM_TEST_IMAGES; i++)
   {
-    Serial.printf("[K10AI] 自检 %d/%d 推理中\n", i + 1, NUM_TEST_IMAGES);
-    Serial.flush();
+    K10AI_PRINTF("[K10AI] 自检 %d/%d 推理中\n", i + 1, NUM_TEST_IMAGES);
+    K10AI_FLUSH();
     writeTestImageScaled(test_images[i]);
     uint32_t t0 = millis();
     const bool wdtOn = esp_task_wdt_delete(xTaskGetCurrentTaskHandle()) == ESP_OK;
@@ -1043,15 +1043,15 @@ static void runSelfTest()
     uint32_t dt = millis() - t0;
     if (status != kTfLiteOk)
     {
-      Serial.printf("[K10AI] 自检 %d 推理失败\n", i + 1);
-      Serial.flush();
+      K10AI_PRINTF("[K10AI] 自检 %d 推理失败\n", i + 1);
+      K10AI_FLUSH();
       continue;
     }
     if (aiTaskIsDetection())
     {
       Detection dets[SCREEN_MAX_DET];
       int ndet = decodeDetections(dets, nullptr);
-      Serial.printf("[AI_TASK][自检 %d] %s | 检出 %d | 推理 %lu ms (%.1f FPS)\n",
+      K10AI_PRINTF("[AI_TASK][自检 %d] %s | 检出 %d | 推理 %lu ms (%.1f FPS)\n",
                     i, test_image_names[i], ndet, (unsigned long)dt,
                     dt > 0 ? 1000.0f / dt : 0.0f);
       for (int j = 0; j < ndet; j++)
@@ -1065,12 +1065,12 @@ static void runSelfTest()
       int cls;
       float conf;
       decodeClassification(&cls, &conf);
-      Serial.printf("[AI_TASK][自检 %d] %s | cls=%d conf=%.3f (样本图非分类集, 仅验证链路) | 推理 %lu ms\n",
+      K10AI_PRINTF("[AI_TASK][自检 %d] %s | cls=%d conf=%.3f (样本图非分类集, 仅验证链路) | 推理 %lu ms\n",
                     i, test_image_names[i], cls, conf, (unsigned long)dt);
     }
   }
-  Serial.printf("[K10AI] 自检完成\n");
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] 自检完成\n");
+  K10AI_FLUSH();
 }
 
 /// @brief 初始化解释器并自检 (不创建任务); 配置与模型数组来自运行时 flash 加载
@@ -1088,22 +1088,22 @@ bool aiTaskInit(const unsigned char *model_data, unsigned model_len,
   s_modelData = model_data;
   s_modelLen = model_len;
   s_confThreshold = cfg->conf_threshold;
-  Serial.printf("[K10AI] 创建解释器 name=%s mode=%s\n",
+  K10AI_PRINTF("[K10AI] 创建解释器 name=%s mode=%s\n",
                 cfg->name ? cfg->name : "?",
                 cfg->anchors > 0 ? "detection" : "classification");
-  Serial.flush();
+  K10AI_FLUSH();
   TfLiteStatus initStatus = initTFInterpreter(model_data, model_len, cfg, from_mmap);
   if (initStatus != kTfLiteOk)
   {
-    Serial.printf("[K10AI] 解释器创建失败\n");
-    Serial.flush();
+    K10AI_PRINTF("[K10AI] 解释器创建失败\n");
+    K10AI_FLUSH();
     return false;
   }
-  Serial.printf("[K10AI] 解释器创建完成\n");
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] 解释器创建完成\n");
+  K10AI_FLUSH();
   // 开机自检要在 setup 里同步跑完整张图，检测模型一张就要一分多钟，而且不使用摄像头画面。
-  Serial.printf("[K10AI] 跳过开机自检\n");
-  Serial.flush();
+  K10AI_PRINTF("[K10AI] 跳过开机自检\n");
+  K10AI_FLUSH();
   return true;
 }
 
