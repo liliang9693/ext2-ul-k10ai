@@ -17,6 +17,7 @@
 //           -> k10ai_stop()
 // =====================================================================
 #include <Arduino.h>
+#include "k10ai_log.h"
 #include <ESP_TF.h> // 触发 Arduino 库发现, 将 ESP_TF 的 src 加入头文件搜索路径 (必须保留)
 // 画布和摄像头队列的类型在 unihiker_k10 里。只在 .cpp 里包含时，
 // 积木工程若没有别的 K10 积木，Arduino 不会把该库加进头文件路径。
