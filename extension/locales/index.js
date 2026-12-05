@@ -25,7 +25,7 @@ export default {
     "k10ai.menu.cls.conf": "confidence",
     "k10ai.error.noModel": "No model selected. Choose a model ZIP in this block.",
     "k10ai.error.modelZip": "Select the .zip model file exported by the UNIHIKER K10 Dedicated Training Framework in the Mind+ Model Training Tool!",
-    "k10ai.error.noCamera": "The UNIHIKER K10 board’s ‘Show camera feed’ block is missing!"
+    "k10ai.error.noCamera": "The UNIHIKER K10 board's 'Show camera feed' block is missing!"
   },
   "es-419": {
     "ext.k10ai.name": "Inferencia con modelos de imagen",
