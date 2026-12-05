@@ -79,19 +79,11 @@ export default class K10AIExtension {
                     arguments: {},
                 },
                 {
-                    opcode: 'getClassCount',
-                    blockType: BlockType.REPORTER,
-                    text: formatMessage({ id: 'k10ai.count.cls' }),
-                    group: classifyGroup,
-                    arguments: {},
-                },
-                {
                     opcode: 'getClassField',
                     blockType: BlockType.REPORTER,
                     text: formatMessage({ id: 'k10ai.field.cls' }),
                     group: classifyGroup,
                     arguments: {
-                        INDEX: { type: ArgumentType.NUMBER, defaultValue: 1 },
                         FIELD: {
                             type: ArgumentType.STRING,
                             menu: 'classFieldMenu',
@@ -126,6 +118,18 @@ export default class K10AIExtension {
                             defaultValue: 'name',
                         },
                     },
+                },
+                {
+                    blockType: BlockType.SUBMENU,
+                    id: 'k10aiDebugOutput',
+                    text: formatMessage({ id: 'k10ai.submenu.debug' }),
+                },
+                {
+                    opcode: 'waitForSerialDebug',
+                    blockType: BlockType.COMMAND,
+                    submenuId: 'k10aiDebugOutput',
+                    text: formatMessage({ id: 'k10ai.debug.waitSerial' }),
+                    arguments: {},
                 },
             ],
             menus: {

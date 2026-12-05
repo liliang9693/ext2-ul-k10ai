@@ -1,3 +1,6 @@
+import { getLocale } from '../utils/translation';
+import LocaleData from './locales';
+
 const DETECT_FIELDS = {
     name: 'k10ai_det_name',
     x: 'k10ai_det_x',
@@ -31,13 +34,46 @@ function selectedModelName(block) {
     return assetBlock.getFieldValue('BLOCK_ASSET') || '';
 }
 
+function hasConnectedK10CameraBlock(block) {
+    const cameraType = /^dev-DFRobot-unihikerK10@[^_]+_esp32s3bit_initCamera$/;
+    // 和 Mind+ 生成器一样，从带程序入口的顶层积木开始查找。
+    return block.workspace.getTopBlocks(true).some(root => {
+        if (!root.startHat_ || root.disabled) {
+            return false;
+        }
+        return root.getDescendants(true).some(candidate =>
+            cameraType.test(candidate.type) &&
+            !candidate.disabled &&
+            !candidate.getInheritedDisabled()
+        );
+    });
+}
+
+function addCompileError(generator, id) {
+    const locale = getLocale();
+    const messages = LocaleData[locale === 'en' ? 'zh-cn' : locale] || {};
+    const localized = messages[id] || LocaleData['zh-cn'][id];
+    const lines = [LocaleData.en[id], localized].map(text => `#error ${JSON.stringify(`[K10AI] ${text}`)}`);
+    generator.addErrorPrompt(lines.join('\n'));
+    return '';
+}
+
 export default class Func {
     initMode(generator, block, parameter) {
+        // 模型资源由 Mind+ 管理；这里只读取当前选择的文件名。
+        const name = String(selectedModelName(block));
+        if (!name.trim()) {
+            return addCompileError(generator, 'k10ai.error.noModel');
+        }
+        if (!name.toLowerCase().endsWith('.zip')) {
+            return addCompileError(generator, 'k10ai.error.modelZip');
+        }
+        if (!hasConnectedK10CameraBlock(block)) {
+            return addCompileError(generator, 'k10ai.error.noCamera');
+        }
         includeModelLibrary(generator);
-        // 模型资源由 Mind+ 管理；这里只读取文件名用于调试注释。
-        const name = String(selectedModelName(block) || 'none').replace(/[\r\n*]/g, ' ');
         const call = parameter.MODE.code === 'detection' ? 'k10ai_use_detection();' : 'k10ai_use_classification();';
-        return `/* [K10AI] model=${name} */\n${call}`;
+        return `/* [K10AI] model=${name.replace(/[\r\n*]/g, ' ')} */\n${call}`;
     }
 
     setThreshold(generator, block, parameter) {
@@ -60,11 +96,6 @@ export default class Func {
         return ['k10ai_get_count()', generator.ORDER_UNARY_POSTFIX];
     }
 
-    getClassCount(generator) {
-        includeModelLibrary(generator);
-        return ['k10ai_get_class_count()', generator.ORDER_UNARY_POSTFIX];
-    }
-
     getDetectField(generator, block, parameter) {
         const index = parameter.INDEX.code;
         const field = parameter.FIELD.code;
@@ -74,10 +105,14 @@ export default class Func {
     }
 
     getClassField(generator, block, parameter) {
-        const index = parameter.INDEX.code;
         const field = parameter.FIELD.code;
         const functionName = CLASS_FIELDS[field] || CLASS_FIELDS.conf;
         includeModelLibrary(generator);
-        return [`${functionName}(${index})`, generator.ORDER_UNARY_POSTFIX];
+        return [`${functionName}(1)`, generator.ORDER_UNARY_POSTFIX];
+    }
+
+    waitForSerialDebug(generator) {
+        includeModelLibrary(generator);
+        return 'k10ai_wait_serial_debug();';
     }
 }
